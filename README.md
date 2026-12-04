@@ -59,7 +59,7 @@ Crypto Vision is a comprehensive crypto data aggregation, intelligence, and AI p
 ### Prerequisites
 
 - **Node.js ≥ 22** (ESM required)
-- **PostgreSQL 16** (for crypto vision)
+- **PostgreSQL 16** (optional, only for the Telegram bot)
 - **Redis 7** (optional, for distributed caching)
 - **Google Cloud** credentials (optional, for BigQuery/Pub/Sub/Vertex AI)
 
@@ -80,7 +80,10 @@ cp .env.example .env  # Edit with your API keys
 npm run dev
 
 # Server starts on http://localhost:8080
+curl http://localhost:8080/health
 ```
+
+The server reads `.env` from the working directory at startup. Every entry is optional: with no keys set, the free upstreams (CoinGecko, DeFiLlama, Alternative.me and others) still answer. A variable already set in the shell, by Docker or by your host always wins over the file, and blank entries (`KEY=`) are ignored. To use another port, set `PORT` in `.env`.
 
 ### Docker
 

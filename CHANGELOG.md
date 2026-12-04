@@ -8,6 +8,11 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **`.env` is now loaded at startup.** The quick start said to copy `.env.example` to `.env` and edit it, but nothing read the file, so every key in it was ignored by `npm run dev` and `npm start`. The server now loads `.env` from the working directory before any other module. Variables already set in the environment take precedence and blank entries are skipped.
+- **`.env.example` no longer enables Redis and PostgreSQL by default.** `REDIS_URL` and `DATABASE_URL` are commented out, so a verbatim copy does not point the server at services that are not running (which made `/health` answer 503 "degraded").
+
 ### Added
 
 - **Comprehensive documentation suite** — 25+ documentation files covering architecture, API reference, security, monitoring, troubleshooting, and all subsystems

@@ -5,6 +5,10 @@
  * https://nirholas.github.io/crypto-vision/
  */
 
+// Load .env before any other module: the logger, env validation and several
+// sources read process.env while they are being imported.
+import "@/lib/load-env";
+
 import { serve } from "@hono/node-server";
 import { createNodeWebSocket } from "@hono/node-ws";
 import { Hono } from "hono";
