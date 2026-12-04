@@ -1,5 +1,5 @@
 /**
- * Crypto Vision — Upward Path Lookup
+ * Crypto Vision: Upward Path Lookup
  *
  * Locates a file or directory by walking up from a starting directory.
  * Modules use it to reach project-level assets (such as `agents/src`) from

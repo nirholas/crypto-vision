@@ -1,5 +1,5 @@
 /**
- * Crypto Vision — .env Loader
+ * Crypto Vision: .env Loader
  *
  * Reads the `.env` file in the working directory into process.env so that
  * `cp .env.example .env && npm run dev` works without exporting variables by

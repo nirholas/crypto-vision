@@ -71,7 +71,7 @@ function loadAgents(): void {
   // resolves in only one of those.
   const agentsDir = findUp(import.meta.dirname, "agents/src");
   if (!agentsDir) {
-    log.warn({ from: import.meta.dirname }, "agents/src not found — no agents loaded");
+    log.warn({ from: import.meta.dirname }, "agents/src not found, no agents loaded");
     return;
   }
 
