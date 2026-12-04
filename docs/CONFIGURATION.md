@@ -22,8 +22,7 @@ Only `PORT` has a default — everything else is optional. The API works with ze
 | `LOG_LEVEL` | `info` | No | Pino log level: `trace` / `debug` / `info` / `warn` / `error` / `fatal` |
 | `CORS_ORIGINS` | `""` (all) | No | Comma-separated allowed CORS origins |
 | `SHUTDOWN_TIMEOUT_MS` | `15000` | No | Graceful shutdown timeout in milliseconds |
-| `SECTBOT_ENABLED` | `false` | No | Enable Telegram bot on startup |
-| `CRYPTO_VISION_ENABLED` | — | No | Alternative flag to enable bot on startup |
+| `CRYPTO_VISION_ENABLED` | `false` | No | Enable Telegram bot on startup (also needs `TELEGRAM_BOT_TOKEN`) |
 
 ---
 
@@ -167,7 +166,7 @@ Required only for BigQuery data pipeline and Cloud Run deployment.
 |----------|---------|----------|-------------|
 | `TELEGRAM_BOT_TOKEN` | — | Yes (for bot) | Bot token from [@BotFather](https://t.me/BotFather) |
 | `DATABASE_URL` | — | Yes (for bot) | PostgreSQL connection string |
-| `SECTBOT_ENABLED` | `false` | No | Enable bot on server startup |
+| `CRYPTO_VISION_ENABLED` | `false` | No | Enable bot on server startup |
 | `TELEGRAM_CHAT_ID` | — | No | Target chat for notifications |
 | `TELEGRAM_CHAT_IDS` | — | No | Comma-separated chat IDs (news) |
 | `TELEGRAM_ALLOWED_CHAT_IDS` | — | No | Comma-separated permitted chat IDs (pump swarm) |

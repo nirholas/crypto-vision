@@ -13,6 +13,10 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - **`.env` is now loaded at startup.** The quick start said to copy `.env.example` to `.env` and edit it, but nothing read the file, so every key in it was ignored by `npm run dev` and `npm start`. The server now loads `.env` from the working directory before any other module. Variables already set in the environment take precedence and blank entries are skipped.
 - **`.env.example` no longer enables Redis and PostgreSQL by default.** `REDIS_URL` and `DATABASE_URL` are commented out, so a verbatim copy does not point the server at services that are not running (which made `/health` answer 503 "degraded").
 
+### Changed
+
+- **README commands and environment variables now match the code.** The script table listed twelve `npm run` scripts that do not exist (`test:coverage`, `db:*`, `export:all`, `export:embeddings`, `import:postgres`, `worker:*`, `workers`); it now lists the real ones and the direct `npx drizzle-kit` / `npx tsx src/workers/...` commands. The environment tables documented names the server never reads (`SECTBOT_ENABLED`, `BOT_TOKEN`, `API_KEY_PUBLIC`, `GCP_BIGQUERY_DATASET` and others) and now list the variables in `src/lib/env.ts` (`CRYPTO_VISION_ENABLED`, `TELEGRAM_BOT_TOKEN`, `API_KEYS`, `BQ_DATASET`).
+
 ### Added
 
 - **Comprehensive documentation suite** — 25+ documentation files covering architecture, API reference, security, monitoring, troubleshooting, and all subsystems

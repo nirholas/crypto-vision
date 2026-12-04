@@ -87,12 +87,14 @@ The server reads `.env` from the working directory at startup. Every entry is op
 
 ### Docker
 
+Both commands read the `.env` file created above, so run `cp .env.example .env` first.
+
 ```bash
 # Build and run the main API server
 docker build -t crypto-vision .
 docker run -p 8080:8080 --env-file .env crypto-vision
 
-# Or use Docker Compose for full stack (API + Redis)
+# Or use Docker Compose for the full stack (API + Redis + PostgreSQL + cache-warming scheduler)
 docker compose up
 ```
 
@@ -109,19 +111,25 @@ docker compose -f docker-compose.ingest.yml up
 |---|---|
 | `npm run dev` | Start dev server with hot-reload (tsx) |
 | `npm run build` | Compile TypeScript (`tsc -p tsconfig.build.json && tsc-alias`) |
-| `npm start` | Run compiled build (`node dist/index.js`) |
+| `npm start` | Run compiled build (`node dist/src/index.js`) |
 | `npm test` | Run all tests (Vitest) |
-| `npm run test:coverage` | Run tests with coverage |
+| `npm run test:watch` | Run tests in watch mode |
 | `npm run test:e2e` | Run end-to-end tests |
 | `npm run lint` | Run ESLint |
 | `npm run typecheck` | TypeScript type checking |
-| `npm run db:generate` | Generate Drizzle ORM migrations |
-| `npm run db:migrate` | Apply database migrations |
-| `npm run db:push` | Push schema changes |
-| `npm run db:studio` | Open Drizzle Studio |
-| `npm run export:all` | Export all data from BigQuery |
-| `npm run export:embeddings` | Export embeddings |
-| `npm run import:postgres` | Import exported data to PostgreSQL |
+| `npm run export` | Export all data from BigQuery |
+| `npm run export:dry-run` | List what an export would write without writing it |
+| `npm run export:download` | Download exported files from Cloud Storage |
+| `npm run export:import-pg` | Import exported data to PostgreSQL |
+
+Database migrations go through Drizzle Kit directly (they need `DATABASE_URL`):
+
+| Command | Description |
+|---|---|
+| `npx drizzle-kit generate` | Generate Drizzle ORM migrations |
+| `npx drizzle-kit migrate` | Apply database migrations |
+| `npx drizzle-kit push` | Push schema changes |
+| `npx drizzle-kit studio` | Open Drizzle Studio |
 
 ---
 
@@ -129,29 +137,39 @@ docker compose -f docker-compose.ingest.yml up
 
 > 📖 See [docs/SECURITY_GUIDE.md](docs/SECURITY_GUIDE.md) for secrets management best practices.
 
+Every variable is optional. The tables below list what the server reads (`src/lib/env.ts` validates them at startup); `.env.example` carries the same list with comments.
+
 ### Core
 
 | Variable | Required | Default | Description |
 |---|---|---|---|
 | `PORT` | No | `8080` | Server port |
-| `NODE_ENV` | No | `development` | Environment (development / production) |
+| `NODE_ENV` | No | `development` | Environment (`development` / `production` / `test`) |
 | `LOG_LEVEL` | No | `info` | Pino log level |
+| `CORS_ORIGINS` | No | all origins in development | Comma-separated list of allowed CORS origins |
+| `SHUTDOWN_TIMEOUT_MS` | No | `15000` | Graceful shutdown timeout in milliseconds |
 
 ### API Keys — Data Sources
 
 | Variable | Required | Description |
 |---|---|---|
-| `COINGECKO_API_KEY` | No | CoinGecko Pro/Demo API key |
-| `COINGECKO_API_TYPE` | No | `pro` or `demo` (default: `demo`) |
-| `CRYPTOCOMPARE_API_KEY` | No | CryptoCompare API key |
-| `ETHERSCAN_API_KEY` | No | Etherscan API key |
-| `MESSARI_API_KEY` | No | Messari API key |
-| `TOKENTERMINAL_API_KEY` | No | Token Terminal API key |
-| `COINGLASS_API_KEY` | No | CoinGlass API key |
-| `NEWSDATA_API_KEY` | No | NewsData.io API key |
-| `CALENDARIFIC_API_KEY` | No | Calendarific API key |
-| `GOPLUS_APP_KEY` | No | GoPlus security API key |
-| `GOPLUS_APP_SECRET` | No | GoPlus security API secret |
+| `COINGECKO_API_KEY` | No | CoinGecko API key (higher rate limits) |
+| `COINGECKO_PRO` | No | `true` to use the CoinGecko Pro base URL (default: `false`) |
+| `COINCAP_API_KEY` | No | CoinCap key for the real-time price WebSocket |
+| `COINGLASS_API_KEY` | No | CoinGlass derivatives, funding rates and liquidations |
+| `CRYPTOCOMPARE_API_KEY` | No | CryptoCompare social and historical data |
+| `CRYPTOPANIC_API_KEY` | No | CryptoPanic sentiment-tagged news |
+| `LUNARCRUSH_API_KEY` | No | LunarCrush social metrics |
+| `MESSARI_API_KEY` | No | Messari research and metrics |
+| `TOKEN_TERMINAL_API_KEY` | No | Token Terminal protocol revenue data |
+| `COINMARKETCAL_API_KEY` | No | CoinMarketCal calendar events |
+| `ETHERSCAN_API_KEY` | No | Etherscan on-chain data (rate-limited without a key) |
+| `OWLRACLE_API_KEY` | No | Owlracle gas price estimates |
+| `RESERVOIR_API_KEY` | No | Reservoir NFT market data |
+| `BLOCKCHAIR_API_KEY` | No | Blockchair whale transaction tracking |
+| `BEACONCHAIN_API_KEY` | No | Beaconchain ETH staking data |
+| `RATED_API_KEY` | No | Rated.network validator performance data |
+| `SOLANA_RPC_URL` | No | Solana RPC endpoint (default: the public mainnet-beta RPC) |
 
 ### AI Providers
 
@@ -163,37 +181,40 @@ docker compose -f docker-compose.ingest.yml up
 | `ANTHROPIC_API_KEY` | No | Anthropic API key (fallback #3) |
 | `OPENROUTER_API_KEY` | No | OpenRouter API key (final fallback) |
 
+At least one is needed for the `/api/ai` and `/api/agents` endpoints.
+
 ### Database & Cache
 
 | Variable | Required | Description |
 |---|---|---|
 | `DATABASE_URL` | For Bot | PostgreSQL connection string |
-| `REDIS_URL` | No | Redis connection string |
+| `REDIS_URL` | No | Redis connection string (in-memory cache and rate limiting are used without it) |
+| `CACHE_MAX_ENTRIES` | No | Max entries in the in-memory LRU cache (default: `200000`) |
 
 ### Google Cloud
 
 | Variable | Required | Description |
 |---|---|---|
-| `GCP_PROJECT_ID` | For GCP features | Google Cloud project ID |
-| `GCP_BIGQUERY_DATASET` | For BigQuery | BigQuery dataset name |
-| `GCP_PUBSUB_ENABLED` | No | Enable Pub/Sub publishing (`true`/`false`) |
-| `VERTEX_AI_LOCATION` | No | Vertex AI region (default: `us-central1`) |
+| `GCP_PROJECT_ID` | For GCP features | Google Cloud project ID (BigQuery, Pub/Sub and Vertex AI stay disabled without it) |
+| `GCP_REGION` | No | Google Cloud region (default: `us-central1`) |
+| `BQ_DATASET` | No | BigQuery dataset name (default: `crypto_vision`) |
+| `BQ_MAX_BYTES` | No | BigQuery max bytes billed per query (default: `1000000000`) |
 
 ### Authentication
 
+Requests without a key get the public tier (30 requests per minute).
+
 | Variable | Required | Description |
 |---|---|---|
-| `API_KEY_PUBLIC` | No | Public tier key (30 rpm) |
-| `API_KEY_BASIC` | No | Basic tier key (200 rpm) |
-| `API_KEY_PRO` | No | Pro tier key (2000 rpm) |
-| `API_KEY_ENTERPRISE` | No | Enterprise tier key (10000 rpm) |
+| `API_KEYS` | No | Comma-separated keys with an optional tier suffix, for example `key1:basic,key2:pro,key3:enterprise`. Tiers: `basic` (200 rpm, the default), `pro` (2000 rpm), `enterprise` (10000 rpm) |
+| `ADMIN_API_KEYS` | No | Comma-separated admin keys for the key management endpoints |
 
 ### Telegram Bot
 
 | Variable | Required | Description |
 |---|---|---|
-| `SECTBOT_ENABLED` | No | Enable crypto vision (`true`/`false`) |
-| `BOT_TOKEN` | For Bot | Telegram bot token |
+| `CRYPTO_VISION_ENABLED` | No | Enable the Telegram bot (`true`/`false`, default: `false`) |
+| `TELEGRAM_BOT_TOKEN` | For Bot | Telegram bot token from @BotFather |
 
 ---
 
@@ -737,13 +758,10 @@ All workers extend `WorkerBase` which provides:
 # Via Docker Compose
 docker compose -f docker-compose.ingest.yml up
 
-# Individual workers
-npm run worker:market
-npm run worker:defi
-npm run worker:news
-
-# All workers
-npm run workers
+# Individual workers (each file in src/workers/ is its own entry point)
+npx tsx src/workers/ingest-market.ts
+npx tsx src/workers/ingest-defi.ts
+npx tsx src/workers/ingest-news.ts
 ```
 
 ---
@@ -782,8 +800,8 @@ PostgreSQL schema at `src/bot/db/schema.ts` (Drizzle ORM) includes tables for:
 
 ```bash
 # Set environment variables
-SECTBOT_ENABLED=true
-BOT_TOKEN=your-telegram-bot-token
+CRYPTO_VISION_ENABLED=true
+TELEGRAM_BOT_TOKEN=your-telegram-bot-token
 DATABASE_URL=postgresql://user:pass@host:5432/sectbot
 
 # The bot starts automatically with the main server
@@ -953,13 +971,13 @@ Defined in `infra/bigquery/views.sql`:
 
 ```bash
 # Export all BigQuery data
-npm run export:all
+npm run export
 
 # Export embeddings
-npm run export:embeddings
+npx tsx scripts/export-embeddings.ts
 
 # Import to PostgreSQL
-npm run import:postgres
+npm run export:import-pg
 ```
 
 ---
@@ -988,10 +1006,7 @@ Comprehensive test suite using Vitest:
 # All tests
 npm test
 
-# With coverage
-npm run test:coverage
-
-# E2E tests (requires running server)
+# E2E tests (the suite starts its own server on a random port)
 npm run test:e2e
 
 # Specific test file

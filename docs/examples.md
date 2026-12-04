@@ -106,21 +106,18 @@ curl -X POST http://localhost:8080/api/agents/orchestrate \
 # Via Docker Compose
 docker compose -f docker-compose.ingest.yml up
 
-# Individual workers
-npm run worker:market
-npm run worker:defi
-npm run worker:news
-
-# All workers
-npm run workers
+# Individual workers (each file in src/workers/ is its own entry point)
+npx tsx src/workers/ingest-market.ts
+npx tsx src/workers/ingest-defi.ts
+npx tsx src/workers/ingest-news.ts
 ```
 
 ## Example 7
 
 ```bash
 # Set environment variables
-SECTBOT_ENABLED=true
-BOT_TOKEN=your-telegram-bot-token
+CRYPTO_VISION_ENABLED=true
+TELEGRAM_BOT_TOKEN=your-telegram-bot-token
 DATABASE_URL=postgresql://user:pass@host:5432/sectbot
 
 # The bot starts automatically with the main server
