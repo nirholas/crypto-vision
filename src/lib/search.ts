@@ -100,22 +100,28 @@ export type SearchIntent =
  * First match wins — order from most specific to least specific.
  */
 const INTENT_PATTERNS: ReadonlyArray<{ pattern: RegExp; intent: SearchIntent }> = [
-    // Comparison must come first — "ETH vs SOL" should be comparison, not price_lookup
+    // Chain-infrastructure comparisons ("Arbitrum vs Optimism bridge") must precede generic comparison
+    { pattern: /\b(vs|versus|compared?\s*to)\b.*\b(chains?|l2s?|layer.?2|rollups?|bridges?|networks?)\b|\b(chains?|l2s?|layer.?2|rollups?|bridges?|networks?)\b.*\b(vs|versus|compared?\s*to)\b/i, intent: "chain_comparison" },
+    // Comparison comes before price_lookup: "ETH vs SOL" is a comparison
     { pattern: /\b(vs|versus|compared?\s*to)\b/i, intent: "comparison" },
+    // Warnings are about risk, even when they mention an event word ("rug pull warning")
+    { pattern: /\b(warnings?|warn)\b/i, intent: "risk_assessment" },
     // Event queries
-    { pattern: /\b(what happened|crash|dump|incident|exploit|hack|depeg|collapse|rug\s*pull)\b/i, intent: "event_query" },
+    { pattern: /\b(what happened|crash(es|ed)?|dump(s|ed)?|incident|exploit(s|ed)?|hack(s|ed)?|depeg(s|ged)?|collapse[sd]?|rug\s*pulls?)\b/i, intent: "event_query" },
+    // "what is the price of X" asks for a quote, not a definition; must precede concept explanations
+    { pattern: /\bwhat(?:'s|\s+is)\s+the\s+(?:current\s+|latest\s+)?(price|cost|value|market\s*cap)\b/i, intent: "price_lookup" },
     // Concept explanations — must precede risk (overlap on "what is")
     { pattern: /\b(what is|explain|how does|define|meaning|eli5)\b/i, intent: "concept_explain" },
     // Risk assessment
-    { pattern: /\b(risk|safe|secure|audit|rug|scam|honeypot|vulnerability)\b/i, intent: "risk_assessment" },
-    // Yield/farming
-    { pattern: /\b(yield|apy|apr|earn|farm|stake|reward|staking)\b/i, intent: "yield_search" },
+    { pattern: /\b(risks?|safe|secure|audits?|rug|scams?|honeypots?|vulnerabilit(y|ies))\b/i, intent: "risk_assessment" },
+    // Yield/farming (plural and -ing forms included)
+    { pattern: /\b(yields?|apys?|aprs?|earn(ing|ings)?|farm(s|ing)?|stak(e|es|ing)|rewards?)\b/i, intent: "yield_search" },
     // Protocol-focused
-    { pattern: /\b(tvl|protocol|dapp|defi|lend|borrow|liquidity)\b/i, intent: "protocol_search" },
+    { pattern: /\b(tvl|protocols?|dapps?|defi|lend(s|ing|ers?)?|borrow(s|ing)?|liquidity)\b/i, intent: "protocol_search" },
     // News
-    { pattern: /\b(news|latest|breaking|announcement|update|headline)\b/i, intent: "news_search" },
+    { pattern: /\b(news|latest|breaking|announcements?|updates?|headlines?)\b/i, intent: "news_search" },
     // Chain comparison
-    { pattern: /\b(chain|l2|layer.?2|rollup|bridge|network|cheapest|fastest)\b/i, intent: "chain_comparison" },
+    { pattern: /\b(chains?|l2s?|layer.?2|rollups?|bridges?|networks?|cheapest|fastest)\b/i, intent: "chain_comparison" },
     // Price lookup — broad match, keep last
     { pattern: /\b(price|cost|worth|value|market\s*cap)\b/i, intent: "price_lookup" },
 ];
