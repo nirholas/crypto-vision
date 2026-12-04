@@ -81,24 +81,31 @@ The `Dockerfile` uses a 3-stage build:
 
 ```dockerfile
 # Stage 1: Dependencies (cached layer)
-FROM node:22-alpine AS deps
+FROM node:22-slim AS deps
 COPY package*.json ./
-RUN npm ci --omit=dev
+RUN npm ci --ignore-scripts
 
 # Stage 2: Build (TypeScript compilation)
-FROM node:22-alpine AS build
-COPY . .
+FROM node:22-slim AS builder
+COPY --from=deps /app/node_modules ./node_modules
+COPY tsconfig*.json package*.json ./
+COPY src/ src/
 RUN npm run build
 
-# Stage 3: Production (minimal image)
-FROM node:22-alpine AS production
-COPY --from=deps /app/node_modules ./node_modules
-COPY --from=build /app/dist ./dist
-USER node
+# Stage 3: Production
+FROM node:22-slim AS runner
+ENV NODE_ENV=production
+COPY package*.json ./
+RUN npm ci --include=dev && npm cache clean --force
+COPY --from=builder /app/dist ./dist
+COPY agents/src ./agents/src
+USER appuser
 EXPOSE 8080
-HEALTHCHECK --interval=30s CMD wget -qO- http://localhost:8080/health
+HEALTHCHECK --interval=30s CMD node -e "fetch('http://localhost:8080/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 CMD ["node", "dist/src/index.js"]
 ```
+
+The final stage installs with `--include=dev` on purpose. `package.json` lists every dependency under `devDependencies` (the package is a service, not a library), and with `NODE_ENV=production` npm would otherwise install none of them, leaving an image that exits with `ERR_MODULE_NOT_FOUND` on start. The base image is Debian slim because the native `canvas` dependency ships prebuilt binaries for glibc only.
 
 ---
 

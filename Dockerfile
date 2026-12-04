@@ -22,10 +22,13 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=8080
 
-# Production deps only (smaller image). Install scripts stay enabled so
-# `canvas` fetches its prebuilt binding; without them it has no bindings at all.
+# package.json keeps every dependency under devDependencies (the package is a
+# service, not a library), so the runtime needs them installed: --include=dev
+# is required here because NODE_ENV=production makes npm skip them otherwise.
+# Install scripts stay enabled so `canvas` fetches its prebuilt binding;
+# without them it has no bindings at all.
 COPY package*.json ./
-RUN npm ci --omit=dev && npm cache clean --force
+RUN npm ci --include=dev && npm cache clean --force
 
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/package.json ./

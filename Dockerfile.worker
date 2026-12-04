@@ -18,7 +18,7 @@ RUN npm ci --ignore-scripts
 FROM node:22-alpine AS builder
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
-COPY tsconfig.json ./
+COPY tsconfig*.json ./
 COPY package*.json ./
 COPY src/ src/
 RUN npm run build
@@ -29,9 +29,11 @@ WORKDIR /app
 
 ENV NODE_ENV=production
 
-# Production deps only (smaller image)
+# package.json keeps every dependency under devDependencies (the package is a
+# service, not a library), so the runtime needs them installed: --include=dev
+# is required here because NODE_ENV=production makes npm skip them otherwise.
 COPY package*.json ./
-RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
+RUN npm ci --include=dev --ignore-scripts && npm cache clean --force
 
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/package.json ./
