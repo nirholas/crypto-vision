@@ -132,8 +132,14 @@ export function extractClientIp(
     forwardedFor?: string,
 ): string {
     const raw = forwardedFor?.split(",")[0]?.trim() || remoteAddr;
-    // Strip port from IPv4:port
-    const ip = raw.replace(/:\d+$/, "");
+    // Bracketed IPv6, optionally with a port: [::1]:8080
+    const bracketed = /^\[([^\]]+)\](?::\d+)?$/.exec(raw);
+    // Strip a port only from IPv4:port (exactly one colon); a bare IPv6 address has several
+    const ip = bracketed
+        ? bracketed[1]
+        : raw.split(":").length === 2
+          ? raw.replace(/:\d+$/, "")
+          : raw;
     // Normalize IPv6 loopback
     if (ip === "::1") return "127.0.0.1";
     return ip;
