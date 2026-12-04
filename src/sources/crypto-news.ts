@@ -178,15 +178,15 @@ function parseRSS(xml: string, source: NewsSource): Article[] {
 // ─── Fetch Functions ─────────────────────────────────────────
 
 async function fetchSourceRSS(source: NewsSource): Promise<Article[]> {
+  // The timer stays armed until the body has been read. Clearing it once the
+  // headers arrive would let a feed that stalls mid-body hang forever.
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10_000);
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 10_000);
-
     const res = await fetch(source.rssUrl, {
       signal: controller.signal,
       headers: { "User-Agent": "CryptoVision/1.0 (+https://cryptocurrency.cv)" },
     });
-    clearTimeout(timeout);
 
     if (!res.ok) {
       log.warn({ source: source.id, status: res.status }, "RSS fetch failed");
@@ -198,6 +198,8 @@ async function fetchSourceRSS(source: NewsSource): Promise<Article[]> {
   } catch (err: unknown) {
     log.warn({ source: source.id, err: err instanceof Error ? err.message : String(err) }, "RSS fetch error");
     return [];
+  } finally {
+    clearTimeout(timeout);
   }
 }
 

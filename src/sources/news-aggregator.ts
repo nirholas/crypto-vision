@@ -640,16 +640,36 @@ const API_SOURCES: Record<string, ApiSourceDef> = {
 // Fetch Functions (with caching and concurrency control)
 // ═══════════════════════════════════════════════════════════════
 
+/** Per-feed limit for an RSS fetch: connection, headers and the full body. */
+const RSS_TIMEOUT_MS = 5_000;
+
+/** Per-source limit for a JSON API fetch: connection, headers and the full body. */
+const API_TIMEOUT_MS = 8_000;
+
+/**
+ * How long one fan-out keeps starting new RSS fetches. Feeds still in flight
+ * when it runs out finish within RSS_TIMEOUT_MS, so a cold aggregation is
+ * bounded by the sum of the two, well inside the 30s request timeout.
+ */
+const AGGREGATE_BUDGET_MS = 15_000;
+
+/** Cache lifetime (seconds) of a complete aggregation. */
+const AGGREGATE_TTL_S = 300;
+
+/** Cache lifetime (seconds) of an aggregation that had to skip feeds. */
+const PARTIAL_AGGREGATE_TTL_S = 30;
+
 async function fetchRSSFeed(sourceKey: string): Promise<NewsArticle[]> {
   const source = RSS_SOURCES[sourceKey];
   if (!source || source.disabled) return [];
   if (isCircuitOpen(sourceKey)) return [];
 
   return cache.wrap(`news:rss:${sourceKey}`, 300, async () => {
+    // The timer stays armed until the body has been read. Clearing it once the
+    // headers arrive would let a feed that stalls mid-body hang forever.
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), RSS_TIMEOUT_MS);
     try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 5_000);
-
       const res = await fetch(source.url, {
         signal: controller.signal,
         headers: {
@@ -657,7 +677,6 @@ async function fetchRSSFeed(sourceKey: string): Promise<NewsArticle[]> {
           "User-Agent": "CryptoVision/1.0 (+https://cryptocurrency.cv)",
         },
       });
-      clearTimeout(timeout);
 
       if (!res.ok) {
         log.warn({ source: sourceKey, status: res.status }, "RSS fetch failed");
@@ -676,6 +695,8 @@ async function fetchRSSFeed(sourceKey: string): Promise<NewsArticle[]> {
       }
       recordFailure(sourceKey);
       return [];
+    } finally {
+      clearTimeout(timeout);
     }
   });
 }
@@ -686,15 +707,13 @@ async function fetchApiSource(sourceKey: string): Promise<NewsArticle[]> {
   if (isCircuitOpen(`api:${sourceKey}`)) return [];
 
   return cache.wrap(`news:api:${sourceKey}`, 300, async () => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
     try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 8_000);
-
       const res = await fetch(source.url, {
         signal: controller.signal,
         headers: { Accept: "application/json", "User-Agent": "CryptoVision/1.0" },
       });
-      clearTimeout(timeout);
       if (!res.ok) {
         recordFailure(`api:${sourceKey}`);
         return [];
@@ -707,6 +726,8 @@ async function fetchApiSource(sourceKey: string): Promise<NewsArticle[]> {
     } catch {
       recordFailure(`api:${sourceKey}`);
       return [];
+    } finally {
+      clearTimeout(timeout);
     }
   });
 }
@@ -727,16 +748,20 @@ async function fetchAllApiSources(): Promise<NewsArticle[]> {
  * Unlike serial batching, this keeps a pool of N concurrent tasks
  * and starts a new task as soon as one finishes. Much faster when
  * individual tasks have variable latency.
+ *
+ * No task is started after `deadline` (epoch ms). Tasks that were never
+ * started have no entry in the returned array.
  */
 async function pLimit<T>(
   tasks: (() => Promise<T>)[],
   concurrency: number,
-): Promise<PromiseSettledResult<T>[]> {
-  const results: PromiseSettledResult<T>[] = new Array(tasks.length);
+  deadline: number,
+): Promise<(PromiseSettledResult<T> | undefined)[]> {
+  const results: (PromiseSettledResult<T> | undefined)[] = new Array(tasks.length);
   let idx = 0;
 
   async function worker(): Promise<void> {
-    while (idx < tasks.length) {
+    while (idx < tasks.length && Date.now() < deadline) {
       const i = idx++;
       try {
         results[i] = { status: "fulfilled", value: await tasks[i]() };
@@ -754,23 +779,32 @@ async function pLimit<T>(
  * Fetch RSS feeds with true parallel pool (25 concurrent).
  * Uses a worker-pool pattern so a new fetch starts immediately
  * whenever a slot frees up — no waiting for batches to complete.
+ *
+ * Stops starting feeds once AGGREGATE_BUDGET_MS has elapsed and reports how
+ * many were left out, so slow upstreams cost completeness instead of the
+ * whole response.
  */
 async function fetchWithConcurrency(
   sourceKeys: string[],
   concurrency = 25,
-): Promise<NewsArticle[]> {
+): Promise<{ articles: NewsArticle[]; skipped: number }> {
   const tasks = sourceKeys.map((key) => () => fetchRSSFeed(key));
-  const results = await pLimit(tasks, concurrency);
+  const results = await pLimit(tasks, concurrency, Date.now() + AGGREGATE_BUDGET_MS);
   const articles: NewsArticle[] = [];
+  let skipped = 0;
   for (const r of results) {
-    if (r.status === "fulfilled") articles.push(...r.value);
+    if (!r) skipped++;
+    else if (r.status === "fulfilled") articles.push(...r.value);
   }
-  return articles;
+  return { articles, skipped };
 }
 
 /**
  * Fetch from all RSS + API sources, deduplicate, sort by date.
- * This is the core aggregation function — cached for 90s at the aggregate level.
+ * This is the core aggregation function, cached for AGGREGATE_TTL_S at the
+ * aggregate level. An aggregation that ran out of budget and skipped feeds is
+ * kept for PARTIAL_AGGREGATE_TTL_S only: the feeds that did answer are cached
+ * individually, so the next refresh spends its budget on the remaining ones.
  */
 async function fetchAllSources(
   sourceKeys?: string[],
@@ -778,14 +812,16 @@ async function fetchAllSources(
 ): Promise<NewsArticle[]> {
   const keys = sourceKeys || Object.keys(RSS_SOURCES);
   const cacheKey = `news:all:${keys.length}:${includeApi}`;
+  let skipped = 0;
 
-  return cache.wrap(cacheKey, 300, async () => {
+  const articles = await cache.wrap(cacheKey, AGGREGATE_TTL_S, async () => {
     const [rss, api] = await Promise.all([
       fetchWithConcurrency(keys),
       includeApi ? fetchAllApiSources() : Promise.resolve([]),
     ]);
+    skipped = rss.skipped;
 
-    const all = [...rss, ...api];
+    const all = [...rss.articles, ...api];
 
     // Deduplicate by normalized title (first 50 chars)
     const seen = new Set<string>();
@@ -802,6 +838,16 @@ async function fetchAllSources(
       .filter((a) => new Date(a.publishedAt).getTime() <= now + 60_000)
       .sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime());
   });
+
+  if (skipped > 0) {
+    log.warn(
+      { skipped, total: keys.length, budgetMs: AGGREGATE_BUDGET_MS },
+      "News aggregation ran out of budget, serving partial result",
+    );
+    await cache.set(cacheKey, articles, PARTIAL_AGGREGATE_TTL_S);
+  }
+
+  return articles;
 }
 
 // ═══════════════════════════════════════════════════════════════

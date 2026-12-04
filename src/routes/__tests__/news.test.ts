@@ -20,6 +20,21 @@ vi.mock("../../sources/news-aggregator.js", () => ({
   getNewsByCategory: vi.fn(),
 }));
 
+// GET /api/news falls back to this adapter when the aggregator fails
+vi.mock("../../sources/crypto-news.js", () => ({
+  getNews: vi.fn(),
+}));
+
+// The fallback helper keeps the last good answer per route. Give it an empty
+// store so one test's response cannot be served to another as stale cache.
+vi.mock("../../lib/cache.js", () => ({
+  cache: {
+    get: vi.fn(async () => null),
+    set: vi.fn(async () => undefined),
+    wrap: vi.fn((_k: string, _t: number, fn: () => unknown) => fn()),
+  },
+}));
+
 // Suppress logger output during tests
 vi.mock("../../lib/logger.js", () => ({
   log: { error: vi.fn(), warn: vi.fn(), info: vi.fn() },
@@ -27,6 +42,8 @@ vi.mock("../../lib/logger.js", () => ({
 }));
 
 import { getNews, searchNews, getBreakingNews, getTrending, getSources } from "../../sources/news-aggregator.js";
+import type { NewsArticle, NewsResponse } from "../../sources/news-aggregator.js";
+import { getNews as getFallbackNews } from "../../sources/crypto-news.js";
 import { newsRoutes } from "../news.js";
 
 const app = new Hono().route("/api/news", newsRoutes);
@@ -37,19 +54,22 @@ beforeEach(() => {
 
 // ─── Helpers ─────────────────────────────────────────────────
 
-const mockArticle = (overrides = {}) => ({
+const mockArticle = (overrides: Partial<NewsArticle> = {}): NewsArticle => ({
   id: "abc123",
   title: "Bitcoin hits new ATH",
   description: "Bitcoin reached a new all-time high today.",
   url: "https://example.com/article",
   source: "coindesk",
+  sourceKey: "coindesk",
   sourceName: "CoinDesk",
   publishedAt: new Date().toISOString(),
   categories: ["bitcoin", "markets"],
+  category: "general",
+  timeAgo: "just now",
   ...overrides,
 });
 
-const mockNewsResponse = (overrides = {}) => ({
+const mockNewsResponse = (overrides: Partial<NewsResponse> = {}): NewsResponse => ({
   articles: [mockArticle()],
   totalCount: 1,
   sources: ["coindesk"],
@@ -73,14 +93,43 @@ describe("GET /api/news", () => {
     expect(json.articles[0].title).toBe("Bitcoin hits new ATH");
   });
 
-  it("returns 500 when source throws", async () => {
+  it("falls back to the RSS adapter when the aggregator throws", async () => {
     vi.mocked(getNews).mockRejectedValue(new Error("RSS timeout"));
+    vi.mocked(getFallbackNews).mockResolvedValue({
+      articles: [{
+        id: "fallback1",
+        title: "Fallback headline",
+        description: "Served by the RSS adapter.",
+        url: "https://example.com/fallback",
+        source: "coindesk",
+        sourceName: "CoinDesk",
+        publishedAt: new Date().toISOString(),
+        categories: ["markets"],
+      }],
+      totalCount: 1,
+      sources: ["coindesk"],
+      timestamp: new Date().toISOString(),
+    });
+
+    const res = await app.request("/api/news");
+    expect(res.status).toBe(200);
+
+    const json = (await res.json()) as Record<string, any>;
+    expect(json.articles[0].title).toBe("Fallback headline");
+    expect(json.source).toBe("crypto-news-rss");
+    expect(json.failedSources).toEqual(["news-aggregator"]);
+    expect(json.stale).toBe(false);
+  });
+
+  it("returns 500 when every source throws", async () => {
+    vi.mocked(getNews).mockRejectedValue(new Error("RSS timeout"));
+    vi.mocked(getFallbackNews).mockRejectedValue(new Error("RSS timeout"));
 
     const res = await app.request("/api/news");
     expect(res.status).toBe(500);
 
     const json = (await res.json()) as Record<string, any>;
-    expect(json.error).toBeDefined();
+    expect(json.error).toBe("Failed to fetch news");
   });
 });
 
@@ -185,8 +234,11 @@ describe("GET /api/news/breaking", () => {
 
 describe("GET /api/news/trending", () => {
   it("returns trending topics", async () => {
+    const article = mockArticle();
     vi.mocked(getTrending).mockResolvedValue({
-      topics: [{ topic: "bitcoin", count: 42 }],
+      topics: [{ topic: article.title, source: article.sourceName, score: 87, article }],
+      articles: [article],
+      totalCount: 1,
       timestamp: new Date().toISOString(),
     });
 
@@ -194,7 +246,8 @@ describe("GET /api/news/trending", () => {
     expect(res.status).toBe(200);
 
     const json = (await res.json()) as Record<string, any>;
-    expect(json.topics[0]).toMatchObject({ topic: "bitcoin", count: 42 });
+    expect(json.topics[0]).toMatchObject({ topic: "Bitcoin hits new ATH", source: "CoinDesk", score: 87 });
+    expect(json.topics[0].article.url).toBe("https://example.com/article");
   });
 
   it("returns 500 when source throws", async () => {
