@@ -47,6 +47,11 @@ beforeEach(() => {
 
 describe("GET /api/aggregate/prices/:ids", () => {
     it("aggregates prices from multiple sources", async () => {
+        vi.mocked(cg.getCoins).mockResolvedValue([
+            { id: "bitcoin", symbol: "btc" },
+            { id: "bitcoin-wrapped-clone", symbol: "btc" },
+            { id: "ethereum", symbol: "eth" },
+        ] as any);
         vi.mocked(cg.getPrice).mockResolvedValue({ bitcoin: { usd: 60000 } } as any);
         vi.mocked(alt.getCoinPaprikaTickers).mockResolvedValue([
             { symbol: "BTC", quotes: { USD: { price: 59800 } } },
@@ -64,10 +69,12 @@ describe("GET /api/aggregate/prices/:ids", () => {
         expect(json.data.btc.coinpaprika).toBe(59800);
         expect(json.data.btc.coincap).toBe(60200);
         expect(json.data.btc.average).toBeCloseTo(60000, -2);
+        // CoinGecko is queried by coin id (resolved from the symbol), not by ticker
+        expect(cg.getPrice).toHaveBeenCalledWith("bitcoin", "usd");
     });
 
     it("handles partial source failures", async () => {
-        vi.mocked(cg.getPrice).mockRejectedValue(new Error("CG down"));
+        vi.mocked(cg.getCoins).mockRejectedValue(new Error("CG down"));
         vi.mocked(alt.getCoinPaprikaTickers).mockResolvedValue([
             { symbol: "BTC", quotes: { USD: { price: 59800 } } },
         ] as any);

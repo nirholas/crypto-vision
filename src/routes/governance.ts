@@ -27,7 +27,9 @@ governanceRoutes.get("/proposals/:space", async (c) => {
 
 governanceRoutes.get("/active", async (c) => {
   const data = await snapshot.getActiveProposals();
-  return c.json({ count: data.length, data, timestamp: new Date().toISOString() });
+  // Data is keyed by DAO space, so count the proposals rather than the keys
+  const count = Object.values(data).reduce((total, proposals) => total + proposals.length, 0);
+  return c.json({ count, data, timestamp: new Date().toISOString() });
 });
 
 governanceRoutes.get("/spaces", async (c) => {

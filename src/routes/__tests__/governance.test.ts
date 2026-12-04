@@ -70,15 +70,19 @@ describe("GET /api/governance/proposals/:space", () => {
 describe("GET /api/governance/active", () => {
   it("returns active proposals across DAOs", async () => {
     vi.mocked(snapshot.getActiveProposals).mockResolvedValue({
-      "aave.eth": [{ id: "p1", title: "Aave Proposal", state: "active" }],
+      "aave.eth": [
+        { id: "p1", title: "Aave Proposal", state: "active" },
+        { id: "p3", title: "Aave Treasury Proposal", state: "active" },
+      ],
       "uniswap": [{ id: "p2", title: "Uni Proposal", state: "active" }],
+      "compound-governance.eth": [],
     } as any);
 
     const res = await app.request("/api/governance/active");
     expect(res.status).toBe(200);
 
     const json = (await res.json()) as Record<string, any>;
-    expect(json.count).toBe(2);
+    expect(json.count).toBe(3);
     expect(json.data).toHaveProperty("aave.eth");
     expect(json.data).toHaveProperty("uniswap");
     expect(json).toHaveProperty("timestamp");

@@ -26,8 +26,28 @@ aggregateRoutes.get("/prices/:ids", async (c) => {
   const ids = c.req.param("ids");
   const symbols = ids.toUpperCase().split(",");
 
+  // CoinGecko prices are keyed by coin id ("bitcoin"), not ticker symbol ("BTC"),
+  // so resolve each requested symbol to the highest-ranked coin that uses it.
+  const cgPriceBySymbol = async (): Promise<Record<string, number>> => {
+    const coins = await cg.getCoins({ page: 1, perPage: 250, order: "market_cap_desc", sparkline: false });
+    const idBySymbol = new Map<string, string>();
+    for (const coin of coins) {
+      const sym = coin.symbol.toUpperCase();
+      if (symbols.includes(sym) && !idBySymbol.has(sym)) idBySymbol.set(sym, coin.id);
+    }
+    if (idBySymbol.size === 0) return {};
+
+    const prices = await cg.getPrice([...idBySymbol.values()].join(","), "usd");
+    const out: Record<string, number> = {};
+    for (const [sym, id] of idBySymbol) {
+      const usd = prices[id]?.usd;
+      if (typeof usd === "number") out[sym] = usd;
+    }
+    return out;
+  };
+
   const [cgPrice, paprikaTickers, coincapAssets] = await Promise.allSettled([
-    cg.getPrice(ids.toLowerCase(), "usd"),
+    cgPriceBySymbol(),
     alt.getCoinPaprikaTickers(250),
     alt.getCoinCapAssets(250),
   ]);
@@ -39,8 +59,8 @@ aggregateRoutes.get("/prices/:ids", async (c) => {
     results[key] = {};
 
     // CoinGecko
-    if (cgPrice.status === "fulfilled" && cgPrice.value[key]) {
-      results[key].coingecko = cgPrice.value[key].usd;
+    if (cgPrice.status === "fulfilled" && cgPrice.value[sym] !== undefined) {
+      results[key].coingecko = cgPrice.value[sym];
     }
 
     // CoinPaprika
