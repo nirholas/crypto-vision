@@ -70,9 +70,30 @@ describe("snapshot source adapter", () => {
 
     describe("searchSpaces", () => {
         it("returns search results", async () => {
-            mockFetch.mockResolvedValue({ data: { spaces: [{ id: "aave.eth" }] } });
-            const result = await searchSpaces("aave");
-            expect(result).toBeDefined();
+            mockFetch.mockResolvedValue({
+                data: {
+                    spaces: [
+                        { id: "aave.eth", name: "Aave", about: "Lending protocol" },
+                        { id: "ens.eth", name: "ENS", about: "Naming service" },
+                        { id: "lido-snapshot.eth", name: "Lido", about: "Liquid staking, works with aave" },
+                    ],
+                },
+            });
+            const result = await searchSpaces("AAVE");
+            expect(result.map((s) => s.id)).toEqual(["aave.eth", "lido-snapshot.eth"]);
+        });
+
+        it("respects the limit", async () => {
+            mockFetch.mockResolvedValue({
+                data: {
+                    spaces: [
+                        { id: "aave.eth", name: "Aave", about: "" },
+                        { id: "aave-v3.eth", name: "Aave V3", about: "" },
+                    ],
+                },
+            });
+            const result = await searchSpaces("aave", 1);
+            expect(result.map((s) => s.id)).toEqual(["aave.eth"]);
         });
     });
 });

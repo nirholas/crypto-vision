@@ -8,13 +8,16 @@ vi.mock("../../lib/cache.js", () => ({
     cache: { wrap: vi.fn((_k: string, _t: number, fn: () => unknown) => fn()) },
 }));
 
+vi.mock("../../lib/bq-ingest.js", () => ({ ingestDexPairs: vi.fn() }));
+
 import { fetchJSON } from "../../lib/fetcher.js";
+import { ingestDexPairs } from "../../lib/bq-ingest.js";
 import { getNetworks, getTrendingPools, getNewPools, getTokenInfo, searchPools, getTopPools } from "../geckoterminal.js";
 
 const mockFetch = fetchJSON as ReturnType<typeof vi.fn>;
 
 describe("geckoterminal source adapter", () => {
-    beforeEach(() => { mockFetch.mockReset(); });
+    beforeEach(() => { mockFetch.mockReset(); vi.mocked(ingestDexPairs).mockReset(); });
 
     describe("getNetworks", () => {
         it("returns supported networks", async () => {
@@ -63,9 +66,34 @@ describe("geckoterminal source adapter", () => {
 
     describe("getTopPools", () => {
         it("returns top pools", async () => {
-            mockFetch.mockResolvedValue({ data: [{ id: "pool4" }] });
+            const body = {
+                data: [{
+                    id: "eth_0xpool",
+                    attributes: {
+                        name: "WETH / USDC",
+                        address: "0xpool",
+                        base_token_price_usd: "3000.5",
+                        reserve_in_usd: "1500000",
+                        volume_usd: { h1: "10", h24: "250000" },
+                    },
+                }],
+            };
+            mockFetch.mockResolvedValue(body);
             const result = await getTopPools("eth");
-            expect(result).toBeDefined();
+            expect(result).toEqual(body);
+            expect(mockFetch.mock.calls[0][0]).toBe(
+                "https://api.geckoterminal.com/api/v2/networks/eth/pools?page=1&sort=h24_volume_usd_liquidity_desc",
+            );
+            expect(ingestDexPairs).toHaveBeenCalledWith(
+                [{
+                    pairAddress: "0xpool",
+                    chainId: "eth",
+                    priceUsd: "3000.5",
+                    volume: { h24: 250000 },
+                    liquidity: { usd: 1500000 },
+                }],
+                "geckoterminal",
+            );
         });
     });
 });

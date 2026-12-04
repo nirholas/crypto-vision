@@ -30,9 +30,11 @@ vi.mock("@/sources/staking.js", () => ({
 
 import { stakingRoutes } from "@/routes/staking.js";
 import * as staking from "@/sources/staking.js";
+import { globalErrorHandler } from "@/lib/middleware.js";
 import { Hono } from "hono";
 
 const app = new Hono();
+app.onError(globalErrorHandler);
 app.route("/", stakingRoutes);
 
 // ─── Fixtures ────────────────────────────────────────────────

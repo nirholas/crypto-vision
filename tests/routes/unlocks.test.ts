@@ -24,9 +24,11 @@ vi.mock("@/sources/unlocks.js", () => ({
 
 import { unlocksRoutes } from "@/routes/unlocks.js";
 import * as unlocks from "@/sources/unlocks.js";
+import { globalErrorHandler } from "@/lib/middleware.js";
 import { Hono } from "hono";
 
 const app = new Hono();
+app.onError(globalErrorHandler);
 app.route("/", unlocksRoutes);
 
 // ─── Fixtures ────────────────────────────────────────────────
