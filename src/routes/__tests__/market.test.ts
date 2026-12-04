@@ -1,7 +1,8 @@
 /**
  * Integration tests for market routes.
  *
- * Mocks all source adapters (coingecko, alternative) so no real HTTP calls are made.
+ * Mocks all source adapters (coingecko, alternative, coinlore) and the cache so no
+ * real HTTP calls are made and no stale fallback data leaks between tests.
  * Uses Hono's `app.request()` test helper.
  */
 
@@ -26,10 +27,29 @@ vi.mock("../../sources/coingecko.js", () => ({
 vi.mock("../../sources/alternative.js", () => ({
   getFearGreedIndex: vi.fn(),
   dexSearch: vi.fn(),
+  getCoinCapAssets: vi.fn(),
+  getCoinCapExchanges: vi.fn(),
+  getCoinPaprikaGlobal: vi.fn(),
+}));
+
+vi.mock("../../sources/coinlore.js", () => ({
+  getTickers: vi.fn(),
+  getGlobal: vi.fn(),
+}));
+
+// The fallback chain keeps a stale copy of every successful response in the cache.
+// A cache that never hits keeps one test's success from masking another test's failure.
+vi.mock("../../lib/cache.js", () => ({
+  cache: {
+    get: vi.fn().mockResolvedValue(null),
+    set: vi.fn().mockResolvedValue(undefined),
+    wrap: vi.fn(),
+  },
 }));
 
 import * as cg from "../../sources/coingecko.js";
 import * as alt from "../../sources/alternative.js";
+import * as coinlore from "../../sources/coinlore.js";
 import { marketRoutes } from "../market.js";
 
 // ─── Set up app ──────────────────────────────────────────────
@@ -38,6 +58,10 @@ const app = new Hono().route("/api", marketRoutes);
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(alt.getCoinCapAssets).mockRejectedValue(new Error("coincap down"));
+  vi.mocked(alt.getCoinPaprikaGlobal).mockRejectedValue(new Error("coinpaprika down"));
+  vi.mocked(coinlore.getTickers).mockRejectedValue(new Error("coinlore down"));
+  vi.mocked(coinlore.getGlobal).mockRejectedValue(new Error("coinlore down"));
 });
 
 // ═══════════════════════════════════════════════════════════════
@@ -84,7 +108,43 @@ describe("GET /api/coins", () => {
     expect(json).toHaveProperty("timestamp");
   });
 
-  it("propagates source errors as 500", async () => {
+  it("falls back to CoinCap when CoinGecko fails", async () => {
+    vi.mocked(cg.getCoins).mockRejectedValue(new Error("CoinGecko down"));
+    vi.mocked(alt.getCoinCapAssets).mockResolvedValue({
+      data: [
+        {
+          id: "bitcoin",
+          rank: "1",
+          symbol: "BTC",
+          name: "Bitcoin",
+          priceUsd: "60000",
+          marketCapUsd: "1200000000000",
+          volumeUsd24Hr: "30000000000",
+          changePercent24Hr: "2.5",
+          supply: "19000000",
+          maxSupply: "21000000",
+        },
+      ],
+    });
+
+    const res = await app.request("/api/coins?per_page=10");
+    expect(res.status).toBe(200);
+
+    const json = (await res.json()) as Record<string, any>;
+    expect(json.source).toBe("coincap");
+    expect(json.stale).toBe(false);
+    expect(json.failedSources).toEqual(["coingecko"]);
+    expect(json.data[0]).toMatchObject({
+      id: "bitcoin",
+      price: 60000,
+      marketCap: 1.2e12,
+      rank: 1,
+      maxSupply: 21e6,
+    });
+    expect(alt.getCoinCapAssets).toHaveBeenCalledWith(10);
+  });
+
+  it("propagates source errors as 500 when every source fails", async () => {
     vi.mocked(cg.getCoins).mockRejectedValue(new Error("CoinGecko down"));
 
     const res = await app.request("/api/coins");
@@ -120,6 +180,11 @@ describe("GET /api/coin/:id", () => {
         circulating_supply: 120e6,
         total_supply: null,
         max_supply: null,
+        ath: { usd: 4878 },
+        ath_date: { usd: "2021-11-10T14:24:19.604Z" },
+        ath_change_percentage: { usd: -28.2 },
+        atl: { usd: 0.43 },
+        atl_date: { usd: "2015-10-20T00:00:00.000Z" },
       },
     });
 
@@ -230,7 +295,7 @@ describe("GET /api/global", () => {
     expect(json.data.btcDominance).toBe(52.1);
   });
 
-  it("propagates source errors as 500", async () => {
+  it("propagates source errors as 500 when every source fails", async () => {
     vi.mocked(cg.getGlobal).mockRejectedValue(new Error("fail"));
 
     const res = await app.request("/api/global");
@@ -323,34 +388,47 @@ describe("GET /api/ohlc/:id", () => {
 });
 
 // ═══════════════════════════════════════════════════════════════
-// GET /api/exchanges
+// GET /api/exchanges/coincap
+// (the CoinGecko exchange list lives in routes/exchanges.ts)
 // ═══════════════════════════════════════════════════════════════
 
-describe("GET /api/exchanges", () => {
-  it("returns exchange list", async () => {
-    vi.mocked(cg.getExchanges).mockResolvedValue([
-      {
-        id: "binance",
-        name: "Binance",
-        year_established: 2017,
-        country: "Cayman Islands",
-        trade_volume_24h_btc: 500000,
-        trust_score: 10,
-        trust_score_rank: 1,
-      },
-    ]);
+describe("GET /api/exchanges/coincap", () => {
+  it("returns the CoinCap exchange list", async () => {
+    vi.mocked(alt.getCoinCapExchanges).mockResolvedValue({
+      data: [
+        {
+          exchangeId: "binance",
+          name: "Binance",
+          rank: "1",
+          percentTotalVolume: "21.5",
+          volumeUsd: "1500000000",
+          tradingPairs: "1400",
+          socket: true,
+          exchangeUrl: "https://www.binance.com",
+        },
+      ],
+    });
 
-    const res = await app.request("/api/exchanges");
+    const res = await app.request("/api/exchanges/coincap");
     expect(res.status).toBe(200);
 
     const json = (await res.json()) as Record<string, any>;
-    expect(json.data[0]).toMatchObject({ id: "binance", name: "Binance" });
+    expect(json.source).toBe("coincap");
+    expect(json.data[0]).toEqual({
+      id: "binance",
+      name: "Binance",
+      rank: 1,
+      volumeUsd: 1.5e9,
+      tradingPairs: 1400,
+      percentTotalVolume: 21.5,
+      url: "https://www.binance.com",
+    });
   });
 
   it("propagates source errors as 500", async () => {
-    vi.mocked(cg.getExchanges).mockRejectedValue(new Error("fail"));
+    vi.mocked(alt.getCoinCapExchanges).mockRejectedValue(new Error("fail"));
 
-    const res = await app.request("/api/exchanges");
+    const res = await app.request("/api/exchanges/coincap");
     expect(res.status).toBe(500);
   });
 });
@@ -407,8 +485,31 @@ describe("GET /api/fear-greed", () => {
     expect(json.data[0]).toMatchObject({ value: 75, classification: "Greed" });
   });
 
-  it("propagates source errors as 500", async () => {
+  it("derives a score from global market data when alternative.me fails", async () => {
     vi.mocked(alt.getFearGreedIndex).mockRejectedValue(new Error("fail"));
+    vi.mocked(cg.getGlobal).mockResolvedValue({
+      data: {
+        active_cryptocurrencies: 10000,
+        markets: 800,
+        total_market_cap: { usd: 2.5e12 },
+        total_volume: { usd: 100e9 },
+        market_cap_percentage: { btc: 52.1, eth: 17.3 },
+        market_cap_change_percentage_24h_usd: 5,
+      },
+    });
+
+    const res = await app.request("/api/fear-greed");
+    expect(res.status).toBe(200);
+
+    const json = (await res.json()) as Record<string, any>;
+    expect(json.source).toBe("calculated-sentiment");
+    expect(json.failedSources).toEqual(["alternative.me"]);
+    expect(json.data[0]).toMatchObject({ value: 75, classification: "Greed" });
+  });
+
+  it("propagates source errors as 500 when every source fails", async () => {
+    vi.mocked(alt.getFearGreedIndex).mockRejectedValue(new Error("fail"));
+    vi.mocked(cg.getGlobal).mockRejectedValue(new Error("fail"));
 
     const res = await app.request("/api/fear-greed");
     expect(res.status).toBe(500);

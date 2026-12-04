@@ -126,6 +126,9 @@ const app = new Hono().route("/api/agents", agentsRoutes);
 
 beforeEach(() => {
     vi.clearAllMocks();
+    // clearAllMocks keeps implementations, so restore the pass-through queue
+    // that earlier tests replace with a rejection
+    vi.mocked(aiQueue.execute).mockImplementation((fn: () => Promise<any>) => fn());
     // Reset defaults after clearing
     vi.mocked(ai.isAIConfigured).mockReturnValue(true);
     vi.mocked(ai.getConfiguredProviders).mockReturnValue(["openrouter"] as any);

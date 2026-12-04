@@ -56,7 +56,7 @@ const AGENTS_MAP = new Map<string, AgentConfig>();
 
 function loadAgents(): void {
   if (!AGENTS_DIR) {
-    log.warn({ from: import.meta.dirname }, "agents/src not found — no agents loaded");
+    log.warn({ from: import.meta.dirname }, "agents/src not found, no agents loaded");
     return;
   }
   try {

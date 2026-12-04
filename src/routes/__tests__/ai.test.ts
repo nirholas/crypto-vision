@@ -36,10 +36,18 @@ vi.mock("../../lib/ai.js", () => ({
   aiComplete: vi.fn(),
 }));
 
-vi.mock("../../lib/queue.js", () => ({
-  aiQueue: {
-    execute: vi.fn((fn: () => any) => fn()),
-  },
+vi.mock("../../lib/queue.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../lib/queue.js")>();
+  return {
+    ...actual,
+    aiQueue: {
+      execute: vi.fn((fn: () => any) => fn()),
+    },
+  };
+});
+
+vi.mock("../../lib/rag.js", () => ({
+  ragQuery: vi.fn(),
 }));
 
 vi.mock("../../lib/logger.js", () => ({
@@ -52,12 +60,16 @@ import * as alt from "../../sources/alternative.js";
 import * as llama from "../../sources/defillama.js";
 import { cache } from "../../lib/cache.js";
 import { aiComplete } from "../../lib/ai.js";
+import { aiQueue, QueueFullError } from "../../lib/queue.js";
+import { ragQuery } from "../../lib/rag.js";
 import { aiRoutes } from "../ai.js";
 
 const app = new Hono().route("/api/ai", aiRoutes);
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // clearAllMocks keeps implementations, so restore the pass-through queue
+  vi.mocked(aiQueue.execute).mockImplementation((fn: () => any) => fn());
   // Default: cache miss
   vi.mocked(cache.get).mockResolvedValue(null);
 });
@@ -142,6 +154,7 @@ describe("GET /api/ai/sentiment/:coin", () => {
 
     vi.mocked(aiComplete).mockResolvedValue({
       text: sentimentJson,
+      provider: "test-provider",
       model: "test-model",
       tokensUsed: 150,
     });
@@ -212,11 +225,7 @@ describe("GET /api/ai/sentiment/:coin", () => {
     vi.mocked(cg.getTrending).mockResolvedValue(mockTrending as any);
     vi.mocked(alt.getFearGreedIndex).mockResolvedValue(mockFearGreed);
 
-    // Import the queue mock to override execute
-    const { aiQueue } = await import("../../lib/queue.js");
-    const queueError = new Error("Queue full");
-    queueError.name = "QueueFullError";
-    vi.mocked(aiQueue.execute).mockRejectedValue(queueError);
+    vi.mocked(aiQueue.execute).mockRejectedValue(new QueueFullError(50));
 
     const res = await app.request("/api/ai/sentiment/bitcoin");
     expect(res.status).toBe(503);
@@ -247,6 +256,7 @@ describe("GET /api/ai/digest", () => {
 
     vi.mocked(aiComplete).mockResolvedValue({
       text: digestJson,
+      provider: "test-provider",
       model: "test-model",
       tokensUsed: 500,
     });
@@ -323,6 +333,7 @@ describe("GET /api/ai/signals", () => {
 
     vi.mocked(aiComplete).mockResolvedValue({
       text: signalsJson,
+      provider: "test-provider",
       model: "test-model",
       tokensUsed: 400,
     });
@@ -357,6 +368,7 @@ describe("POST /api/ai/ask", () => {
 
     vi.mocked(aiComplete).mockResolvedValue({
       text: "Bitcoin is currently trading at $60,000 with bullish momentum.",
+      provider: "test-provider",
       model: "test-model",
       tokensUsed: 200,
     });
@@ -364,12 +376,69 @@ describe("POST /api/ai/ask", () => {
     const res = await app.request("/api/ai/ask", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question: "What is the current BTC price?" }),
+      body: JSON.stringify({ question: "What is the current BTC price?", useRag: false }),
     });
     expect(res.status).toBe(200);
 
     const json = (await res.json()) as Record<string, any>;
     expect(json.data.answer).toContain("Bitcoin");
+    expect(json.model).toBe("test-model");
+  });
+
+  it("answers from the RAG path by default", async () => {
+    vi.mocked(ragQuery).mockResolvedValue({
+      answer: "Aave governance voted to raise the USDC reserve factor.",
+      sources: [{ id: "doc-1", content: "Aave proposal", score: 0.9, category: "governance" }],
+      model: "rag-model",
+      tokensUsed: 321,
+      retrievalCount: 1,
+      contextLength: 13,
+      ragUsed: true,
+    });
+
+    const res = await app.request("/api/ai/ask", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question: "What did Aave vote on?", ragCategory: "governance" }),
+    });
+    expect(res.status).toBe(200);
+
+    const json = (await res.json()) as Record<string, any>;
+    expect(json.data.answer).toContain("Aave");
+    expect(json.data.sources).toHaveLength(1);
+    expect(json.model).toBe("rag-model");
+    expect(json.rag).toBe(true);
+    expect(json.retrievalCount).toBe(1);
+    expect(ragQuery).toHaveBeenCalledWith("What did Aave vote on?", {
+      category: "governance",
+      topK: 5,
+      temperature: 0.3,
+      maxTokens: 2048,
+    });
+    expect(aiComplete).not.toHaveBeenCalled();
+  });
+
+  it("falls back to the direct LLM when the RAG query fails", async () => {
+    vi.mocked(ragQuery).mockRejectedValue(new Error("embedding service down"));
+    vi.mocked(cg.getGlobal).mockResolvedValue(mockGlobal as any);
+    vi.mocked(alt.getFearGreedIndex).mockResolvedValue(mockFearGreed);
+    vi.mocked(aiComplete).mockResolvedValue({
+      text: "Direct answer about Bitcoin.",
+      provider: "test-provider",
+      model: "test-model",
+      tokensUsed: 90,
+    });
+
+    const res = await app.request("/api/ai/ask", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question: "What is Bitcoin?" }),
+    });
+    expect(res.status).toBe(200);
+
+    const json = (await res.json()) as Record<string, any>;
+    expect(json.data.answer).toBe("Direct answer about Bitcoin.");
+    expect(json.rag).toBe(false);
     expect(json.model).toBe("test-model");
   });
 
@@ -394,7 +463,7 @@ describe("POST /api/ai/ask", () => {
     const res = await app.request("/api/ai/ask", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question: "Test question" }),
+      body: JSON.stringify({ question: "Test question", useRag: false }),
     });
     expect(res.status).toBe(500);
   });
@@ -403,15 +472,12 @@ describe("POST /api/ai/ask", () => {
     vi.mocked(cg.getGlobal).mockResolvedValue(mockGlobal as any);
     vi.mocked(alt.getFearGreedIndex).mockResolvedValue(mockFearGreed);
 
-    const { aiQueue } = await import("../../lib/queue.js");
-    const queueError = new Error("Queue full");
-    queueError.name = "QueueFullError";
-    vi.mocked(aiQueue.execute).mockRejectedValue(queueError);
+    vi.mocked(aiQueue.execute).mockRejectedValue(new QueueFullError(50));
 
     const res = await app.request("/api/ai/ask", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question: "Test question" }),
+      body: JSON.stringify({ question: "Test question", useRag: false }),
     });
     expect(res.status).toBe(503);
 

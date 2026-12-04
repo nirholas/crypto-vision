@@ -83,6 +83,7 @@ const MOCK_TRENDING = {
     {
       item: {
         id: "pepe",
+        coin_id: 29850,
         name: "Pepe",
         symbol: "pepe",
         market_cap_rank: 30,
