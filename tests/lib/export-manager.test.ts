@@ -81,10 +81,10 @@ describe("export-manager module", () => {
         expect(mod).toBeDefined();
     });
 
-    it("exports runFullExport function", async () => {
-        const mod = await import("../../src/lib/export-manager.js");
-        if ("runFullExport" in mod) {
-            expect(typeof mod.runFullExport).toBe("function");
-        }
+    it("ExportManager exposes runFullExport and starts with no jobs", async () => {
+        const { ExportManager } = await import("../../src/lib/export-manager.js");
+        expect(typeof ExportManager.prototype.runFullExport).toBe("function");
+        const manager = new ExportManager({ exportId: "export-test" });
+        expect(manager.getJobs()).toEqual([]);
     });
 });

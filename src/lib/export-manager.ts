@@ -16,8 +16,8 @@
  * @copyright 2024-2026 nirholas. All rights reserved.
  */
 
-import { BigQuery } from "@google-cloud/bigquery";
-import { Storage } from "@google-cloud/storage";
+import type { BigQuery } from "@google-cloud/bigquery";
+import type { Storage } from "@google-cloud/storage";
 import { readFile, readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { log } from "./logger.js";
@@ -164,16 +164,32 @@ function makeExportId(): string {
 // ─── Export Manager ──────────────────────────────────────────
 
 export class ExportManager {
-  private readonly bq: BigQuery;
-  private readonly storage: Storage;
+  private bqClient: Promise<BigQuery> | null = null;
+  private storageClient: Promise<Storage> | null = null;
   private readonly jobs: ExportJob[] = [];
   private readonly exportId: string;
   private progressListener: ExportProgressListener | null = null;
 
   constructor(options?: { exportId?: string }) {
-    this.bq = new BigQuery({ projectId: PROJECT, location: GCP_REGION });
-    this.storage = new Storage({ projectId: PROJECT });
     this.exportId = options?.exportId ?? makeExportId();
+  }
+
+  /**
+   * GCP SDKs are loaded on first use so that importing this module (the API
+   * server imports it for the export routes) does not pay their load time.
+   */
+  private getBigQuery(): Promise<BigQuery> {
+    this.bqClient ??= import("@google-cloud/bigquery").then(
+      ({ BigQuery: Client }) => new Client({ projectId: PROJECT, location: GCP_REGION }),
+    );
+    return this.bqClient;
+  }
+
+  private getStorage(): Promise<Storage> {
+    this.storageClient ??= import("@google-cloud/storage").then(
+      ({ Storage: Client }) => new Client({ projectId: PROJECT }),
+    );
+    return this.storageClient;
   }
 
   /** Register a callback invoked after each job completes */
@@ -218,11 +234,11 @@ export class ExportManager {
 
     for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
       try {
-        const destination = this.storage
+        const destination = (await this.getStorage())
           .bucket(EXPORT_BUCKET)
           .file(`${gcsPrefix}/${table}-*.${ext}`);
 
-        const [extractJob] = await this.bq
+        const [extractJob] = await (await this.getBigQuery())
           .dataset(DATASET)
           .table(table)
           .extract(destination, { format: toBqExtractFormat(format), compression });
@@ -239,7 +255,7 @@ export class ExportManager {
         }
 
         // Calculate exported size
-        const [files] = await this.storage
+        const [files] = await (await this.getStorage())
           .bucket(EXPORT_BUCKET)
           .getFiles({ prefix: `${gcsPrefix}/` });
         job.sizeBytes = files.reduce(
@@ -340,7 +356,7 @@ export class ExportManager {
 
       try {
         // Check if source bucket exists
-        const [bucketExists] = await this.storage.bucket(model.bucket).exists();
+        const [bucketExists] = await (await this.getStorage()).bucket(model.bucket).exists();
         if (!bucketExists) {
           job.status = "skipped";
           job.error = `Source bucket gs://${model.bucket} does not exist`;
@@ -350,7 +366,7 @@ export class ExportManager {
           continue;
         }
 
-        const [files] = await this.storage
+        const [files] = await (await this.getStorage())
           .bucket(model.bucket)
           .getFiles({ prefix: model.prefix });
 
@@ -366,7 +382,7 @@ export class ExportManager {
         let totalSize = 0;
         for (const file of files) {
           const destPath = `${this.exportId}/models/${model.label}/${file.name}`;
-          await file.copy(this.storage.bucket(EXPORT_BUCKET).file(destPath));
+          await file.copy((await this.getStorage()).bucket(EXPORT_BUCKET).file(destPath));
           totalSize += parseInt(String(file.metadata.size ?? "0"), 10);
         }
 
@@ -483,7 +499,7 @@ export class ExportManager {
       };
 
       const blob = JSON.stringify(snapshot, null, 2);
-      await this.storage
+      await (await this.getStorage())
         .bucket(EXPORT_BUCKET)
         .file(`${this.exportId}/configs/project-snapshot.json`)
         .save(blob, { contentType: "application/json" });
@@ -522,9 +538,9 @@ export class ExportManager {
 
     // Ensure export bucket exists
     try {
-      const [bucketExists] = await this.storage.bucket(EXPORT_BUCKET).exists();
+      const [bucketExists] = await (await this.getStorage()).bucket(EXPORT_BUCKET).exists();
       if (!bucketExists) {
-        await this.storage.createBucket(EXPORT_BUCKET, {
+        await (await this.getStorage()).createBucket(EXPORT_BUCKET, {
           location: "US",
           storageClass: "STANDARD",
         });
@@ -566,7 +582,7 @@ export class ExportManager {
     // Write manifest to export bucket
     try {
       const manifestJson = JSON.stringify(manifest, null, 2);
-      await this.storage
+      await (await this.getStorage())
         .bucket(EXPORT_BUCKET)
         .file(`${this.exportId}/manifest.json`)
         .save(manifestJson, { contentType: "application/json" });
