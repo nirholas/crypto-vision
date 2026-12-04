@@ -9,7 +9,7 @@
 
 import { readFileSync, readdirSync } from "node:fs";
 import { join, basename } from "node:path";
-import { fileURLToPath } from "node:url";
+import { findUp } from "./find-up.js";
 import { log } from "./logger.js";
 
 // ─── Types ───────────────────────────────────────────────────
@@ -66,11 +66,14 @@ export interface AgentSummary {
 const agentMap = new Map<string, AgentDefinition>();
 
 function loadAgents(): void {
-  // Resolve agents/src relative to project root
-  const thisFile = fileURLToPath(import.meta.url);
-  // src/lib/agents.ts → src/lib → src → project root
-  const projectRoot = join(thisFile, "..", "..", "..");
-  const agentsDir = join(projectRoot, "agents", "src");
+  // Walk up to find agents/src: this file sits at src/lib/ when run from
+  // source and dist/src/lib/ once compiled, so a fixed relative path
+  // resolves in only one of those.
+  const agentsDir = findUp(import.meta.dirname, "agents/src");
+  if (!agentsDir) {
+    log.warn({ from: import.meta.dirname }, "agents/src not found — no agents loaded");
+    return;
+  }
 
   let files: string[];
   try {

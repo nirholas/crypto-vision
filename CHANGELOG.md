@@ -12,6 +12,8 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 - **`.env` is now loaded at startup.** The quick start said to copy `.env.example` to `.env` and edit it, but nothing read the file, so every key in it was ignored by `npm run dev` and `npm start`. The server now loads `.env` from the working directory before any other module. Variables already set in the environment take precedence and blank entries are skipped.
 - **The Docker images start again.** Since 0.1.2 every dependency lives under `devDependencies`, but the final stage of `Dockerfile` and `Dockerfile.worker` still ran `npm ci --omit=dev`, which installed nothing: the container exited with `ERR_MODULE_NOT_FOUND` for `@hono/node-server` as soon as it started. Both final stages now install with `--include=dev`. `Dockerfile.worker` also copies `tsconfig.build.json`, without which its build stage could not compile.
+- **AI agents load when the server runs from the compiled build.** `npm start` and the Docker image looked for the agent definitions in `dist/agents/src`, which does not exist, logged "Failed to load agents directory" and served an empty `/api/agents`. The loaders now find `agents/src` from either layout.
+- **`npm run lint` exits 0 again** (two `Function` type errors in the WebSocket tests).
 - **`.env.example` no longer enables Redis and PostgreSQL by default.** `REDIS_URL` and `DATABASE_URL` are commented out, so a verbatim copy does not point the server at services that are not running (which made `/health` answer 503 "degraded").
 
 ### Changed

@@ -17,6 +17,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { aiComplete, getConfiguredProviders, isAIConfigured } from "../lib/ai.js";
 import { ApiError } from "../lib/api-error.js";
+import { findUp } from "../lib/find-up.js";
 import { log } from "../lib/logger.js";
 import { aiQueue, QueueFullError } from "../lib/queue.js";
 import { AgentMultiSchema, AgentRunSchema, OrchestrateSchema, validateBody } from "../lib/validation.js";
@@ -46,12 +47,18 @@ interface AgentConfig {
   createdAt: string;
 }
 
-// Load all agent definitions at startup
-// Resolve relative to this file: src/routes/ -> ../../agents/src
-const AGENTS_DIR = join(import.meta.dirname ?? ".", "../../agents/src");
+// Load all agent definitions at startup.
+// Walk up to find agents/src: this file sits at src/routes/ when run from
+// source and dist/src/routes/ once compiled, so a fixed relative path
+// resolves in only one of those.
+const AGENTS_DIR = findUp(import.meta.dirname, "agents/src");
 const AGENTS_MAP = new Map<string, AgentConfig>();
 
 function loadAgents(): void {
+  if (!AGENTS_DIR) {
+    log.warn({ from: import.meta.dirname }, "agents/src not found — no agents loaded");
+    return;
+  }
   try {
     const files = readdirSync(AGENTS_DIR).filter((f) => f.endsWith(".json"));
     for (const file of files) {
