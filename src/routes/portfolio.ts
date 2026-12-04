@@ -24,7 +24,6 @@ import { ApiError } from "../lib/api-error.js";
 import { cache } from "../lib/cache.js";
 import {
     CoinIdSchema,
-    PortfolioHoldingsSchema,
     validateBody
 } from "../lib/validation.js";
 import * as cg from "../sources/coingecko.js";
@@ -113,6 +112,29 @@ const RISK_FREE_DAILY = 0.045 / 365;
 // ═══════════════════════════════════════════════════════════════
 // Zod Schemas for new endpoints
 // ═══════════════════════════════════════════════════════════════
+
+const HoldingAmountSchema = z.number().positive("amount must be positive");
+
+/**
+ * One holding for /value and /diversification, mapped to the `{ id, amount }`
+ * shape the portfolio source expects. `coinId` is the documented field and
+ * matches every other portfolio endpoint. `id` is what these two endpoints
+ * originally required, so it is still accepted.
+ */
+const PortfolioHoldingSchema = z
+  .union([
+    z.object({ coinId: CoinIdSchema, amount: HoldingAmountSchema }),
+    z.object({ id: CoinIdSchema, amount: HoldingAmountSchema }),
+  ])
+  .transform((h) => ({ id: "coinId" in h ? h.coinId : h.id, amount: h.amount }));
+
+const PortfolioHoldingsSchema = z.object({
+  holdings: z
+    .array(PortfolioHoldingSchema)
+    .min(1, "at least one holding required")
+    .max(50, "maximum 50 holdings per request"),
+  vs_currency: z.string().min(1).max(10).default("usd"),
+});
 
 const PortfolioCalculateSchema = z.object({
   holdings: z.array(z.object({

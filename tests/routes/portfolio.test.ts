@@ -74,7 +74,7 @@ const BTC_CHART_90 = makePriceHistory(90, 50000, 0.005);
 const ETH_CHART_90 = makePriceHistory(90, 3000, 0.007);
 const SOL_CHART_90 = makePriceHistory(90, 100, 0.012);
 
-const MOCK_PRICE_DATA: Record<string, Record<string, unknown>> = {
+const MOCK_PRICE_DATA: Record<string, Record<string, number>> = {
     bitcoin: { usd: 65000, usd_24h_change: 2.5, usd_market_cap: 1_200_000_000_000 },
     ethereum: { usd: 3500, usd_24h_change: -1.2, usd_market_cap: 400_000_000_000 },
     solana: { usd: 150, usd_24h_change: 5.3, usd_market_cap: 60_000_000_000 },
@@ -539,7 +539,47 @@ describe("POST /value", () => {
         });
 
         expect(res.status).toBe(200);
-        expect(portfolio.valuePortfolio).toHaveBeenCalled();
+        expect(portfolio.valuePortfolio).toHaveBeenCalledWith([{ id: "bitcoin", amount: 1 }], "usd");
+        const body = (await res.json()) as Record<string, unknown>;
+        expect(body.totalValue).toBe(100000);
+    });
+
+    it("passes vs_currency through to the source", async () => {
+        vi.mocked(portfolio.valuePortfolio).mockResolvedValue({ totalValue: 1 } as never);
+
+        const res = await postJSON("/value", {
+            holdings: [{ coinId: "bitcoin", amount: 2 }],
+            vs_currency: "eur",
+        });
+
+        expect(res.status).toBe(200);
+        expect(portfolio.valuePortfolio).toHaveBeenCalledWith([{ id: "bitcoin", amount: 2 }], "eur");
+    });
+
+    it("still accepts holdings keyed by the original `id` field", async () => {
+        vi.mocked(portfolio.valuePortfolio).mockResolvedValue({ totalValue: 1 } as never);
+
+        const res = await postJSON("/value", {
+            holdings: [{ id: "ethereum", amount: 3 }, { coinId: "bitcoin", amount: 1 }],
+        });
+
+        expect(res.status).toBe(200);
+        expect(portfolio.valuePortfolio).toHaveBeenCalledWith(
+            [{ id: "ethereum", amount: 3 }, { id: "bitcoin", amount: 1 }],
+            "usd",
+        );
+    });
+
+    it("returns 400 when a holding names no coin", async () => {
+        const res = await postJSON("/value", { holdings: [{ amount: 1 }] });
+        expect(res.status).toBe(400);
+        expect(portfolio.valuePortfolio).not.toHaveBeenCalled();
+    });
+
+    it("returns 400 when holdings are missing", async () => {
+        const res = await postJSON("/value", {});
+        expect(res.status).toBe(400);
+        expect(portfolio.valuePortfolio).not.toHaveBeenCalled();
     });
 });
 
@@ -580,6 +620,19 @@ describe("POST /diversification", () => {
         });
 
         expect(res.status).toBe(200);
-        expect(portfolio.diversificationScore).toHaveBeenCalled();
+        expect(portfolio.diversificationScore).toHaveBeenCalledWith([
+            { id: "bitcoin", amount: 1 },
+            { id: "ethereum", amount: 10 },
+        ]);
+        const body = (await res.json()) as Record<string, unknown>;
+        expect(body.score).toBe(75);
+    });
+
+    it("returns 400 for a non-positive amount", async () => {
+        const res = await postJSON("/diversification", {
+            holdings: [{ coinId: "bitcoin", amount: 0 }],
+        });
+        expect(res.status).toBe(400);
+        expect(portfolio.diversificationScore).not.toHaveBeenCalled();
     });
 });
