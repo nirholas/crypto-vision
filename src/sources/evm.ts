@@ -80,7 +80,7 @@ export async function getMultiChainGas(): Promise<GasEstimate[]> {
 
 const ETHERSCAN = "https://api.etherscan.io/api";
 
-function es<T>(params: Record<string, string>, ttl: number): Promise<T> {
+async function es<T>(params: Record<string, string>, ttl: number): Promise<T> {
   const key = process.env.ETHERSCAN_API_KEY;
   if (!key) throw new Error("ETHERSCAN_API_KEY not set");
   const p = new URLSearchParams({ ...params, apikey: key });

@@ -32,6 +32,55 @@ import {
 
 const mockFetch = fetchJSON as ReturnType<typeof vi.fn>;
 
+/** Answer fetchJSON by the first URL fragment that matches; any other URL rejects. */
+function routeFetch(routes: Array<[string, unknown]>): void {
+    mockFetch.mockImplementation(async (url: string) => {
+        for (const [fragment, payload] of routes) {
+            if (url.includes(fragment)) return payload;
+        }
+        throw new Error(`unexpected url ${url}`);
+    });
+}
+
+const COINGECKO_SEARCH = {
+    coins: [
+        { id: "wrapped-bitcoin", symbol: "WBTC", name: "Wrapped Bitcoin", market_cap_rank: 15 },
+        { id: "bitcoin", symbol: "BTC", name: "Bitcoin", market_cap_rank: 1 },
+        { id: "bitcoin-cash", symbol: "BCH", name: "Bitcoin Cash", market_cap_rank: 20 },
+    ],
+};
+
+const COINGECKO_BITCOIN = {
+    id: "bitcoin",
+    name: "Bitcoin",
+    symbol: "btc",
+    community_data: {
+        twitter_followers: 1000,
+        reddit_subscribers: 5000,
+        reddit_accounts_active_48h: 250,
+        telegram_channel_user_count: 200,
+    },
+    developer_data: {
+        forks: 100,
+        stars: 500,
+        subscribers: 50,
+        total_issues: 100,
+        closed_issues: 80,
+        pull_requests_merged: 10,
+        commit_count_4_weeks: 5,
+    },
+    developer_score: 70,
+    community_score: 60,
+    sentiment_votes_up_percentage: 80,
+    sentiment_votes_down_percentage: 20,
+};
+
+const BTC_ROUTES: Array<[string, unknown]> = [
+    ["/search?query=BTC", COINGECKO_SEARCH],
+    ["/coins/bitcoin?", COINGECKO_BITCOIN],
+    ["lunarcrush.com/api4/public/coins/BTC/v1", { averageSentiment: 60 }],
+];
+
 describe("social source adapter", () => {
     beforeEach(() => { mockFetch.mockReset(); });
 
@@ -122,17 +171,35 @@ describe("social source adapter", () => {
 
     describe("getAggregatedSocialStats", () => {
         it("returns aggregated stats", async () => {
-            mockFetch.mockResolvedValue({ community_data: {} });
+            routeFetch(BTC_ROUTES);
             const result = await getAggregatedSocialStats("BTC");
-            expect(result).toBeDefined();
+            expect(result.symbol).toBe("BTC");
+            expect(result.coinGecko).toMatchObject({ id: "bitcoin", twitterFollowers: 1000, redditSubscribers: 5000 });
+            expect(result.lunarCrush).toEqual({ averageSentiment: 60 });
+            expect(result.cryptoCompare).toBeNull();
+            expect(result.composite).toEqual({
+                totalSocialFollowers: 6200,
+                devScore: 70,
+                communityScore: 60,
+                sentimentScore: 60,
+            });
         });
     });
 
     describe("getSocialTrending", () => {
         it("returns trending social coins", async () => {
-            mockFetch.mockResolvedValue({ coins: [{ item: { id: "btc" } }] });
+            routeFetch([
+                [
+                    "/search/trending",
+                    { coins: [{ item: { id: "bitcoin", coin_id: 1, name: "Bitcoin", symbol: "BTC", market_cap_rank: 1, thumb: "", price_btc: 1, score: 0 } }] },
+                ],
+                ["coins/list/v2", { data: [{ symbol: "BTC", name: "Bitcoin" }, { symbol: "ETH", name: "Ethereum" }] }],
+            ]);
             const result = await getSocialTrending();
-            expect(result).toBeDefined();
+            expect(result).toEqual([
+                { id: "bitcoin", name: "Bitcoin", symbol: "BTC", marketCapRank: 1, priceBtc: 1, source: "coingecko" },
+                { id: "eth", name: "Ethereum", symbol: "ETH", marketCapRank: null, priceBtc: 0, source: "lunarcrush" },
+            ]);
         });
     });
 
@@ -146,9 +213,20 @@ describe("social source adapter", () => {
 
     describe("getSocialSentiment", () => {
         it("returns sentiment analysis", async () => {
-            mockFetch.mockResolvedValue({ community_data: {} });
+            routeFetch(BTC_ROUTES);
             const result = await getSocialSentiment("BTC");
-            expect(result).toBeDefined();
+            expect(result).toEqual({
+                symbol: "BTC",
+                overall: "bullish",
+                score: 36,
+                breakdown: {
+                    coinGeckoUp: 80,
+                    coinGeckoDown: 20,
+                    lunarCrushSentiment: 60,
+                    twitterSentiment: "positive",
+                },
+                sources: ["coingecko", "lunarcrush"],
+            });
         });
     });
 
@@ -162,17 +240,37 @@ describe("social source adapter", () => {
 
     describe("getRedditActivity", () => {
         it("returns Reddit data", async () => {
-            mockFetch.mockResolvedValue({ community_data: { reddit_subscribers: 5000 } });
+            routeFetch(BTC_ROUTES);
             const result = await getRedditActivity("BTC");
-            expect(result).toBeDefined();
+            expect(result).toEqual({
+                symbol: "BTC",
+                subscribers: 5000,
+                activeAccounts: 250,
+                postsPerDay: 0,
+                commentsPerDay: 0,
+                growthRate: 5,
+                sources: ["coingecko"],
+            });
         });
     });
 
     describe("getGitHubActivity", () => {
         it("returns GitHub data", async () => {
-            mockFetch.mockResolvedValue({ developer_data: { forks: 100 } });
+            routeFetch(BTC_ROUTES);
             const result = await getGitHubActivity("BTC");
-            expect(result).toBeDefined();
+            expect(result).toEqual({
+                symbol: "BTC",
+                forks: 100,
+                stars: 500,
+                subscribers: 50,
+                totalIssues: 100,
+                closedIssues: 80,
+                pullRequestsMerged: 10,
+                commitCount4Weeks: 5,
+                issueCloseRate: 80,
+                activityScore: 80,
+                sources: ["coingecko"],
+            });
         });
     });
 

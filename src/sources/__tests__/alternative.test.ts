@@ -71,12 +71,15 @@ describe("alternative source adapter", () => {
       const result = normalizeFeeRate(10, 40000);
       expect(result.satPerVB).toBe(10);
       expect(result.btcPerKB).toBeCloseTo(0.0001);
-      expect(typeof result.usdPerTx).toBe("number");
+      // 10 sat/vB * 140 vB = 1400 sats = 0.000014 BTC at 40000 USD
+      expect(result.usdPerTx).toBe(0.56);
     });
-    it("works without btcPriceUsd", () => {
+    it("falls back to a default price estimate without btcPriceUsd", () => {
       const result = normalizeFeeRate(5);
       expect(result.satPerVB).toBe(5);
-      expect(result.usdPerTx).toBeUndefined();
+      expect(result.btcPerKB).toBeCloseTo(0.00005);
+      // 5 sat/vB * 140 vB = 700 sats = 0.000007 BTC, at the default 60000 USD estimate
+      expect(result.usdPerTx).toBe(0.42);
     });
   });
 
@@ -193,11 +196,12 @@ describe("alternative source adapter", () => {
 
   describe("dexTokenPairs", () => {
     it("calls correct DexScreener URL", async () => {
-      const resp = { pairs: [{ chainId: "ethereum", dexId: "uniswap", baseToken: { address: "0x1", name: "Tok", symbol: "TOK" }, quoteToken: { address: "0x2", name: "WETH", symbol: "WETH" }, priceUsd: "1.5", txns: {}, volume: {}, liquidity: {} }], schemaVersion: "1.0.0" };
+      const resp = { pairs: [{ chainId: "ethereum", dexId: "uniswap", pairAddress: "0xpair", baseToken: { address: "0x1", name: "Tok", symbol: "TOK" }, quoteToken: { address: "0x2", name: "WETH", symbol: "WETH" }, priceUsd: "1.5", txns: {}, volume: {}, liquidity: {} }], schemaVersion: "1.0.0" };
       mockFetch.mockResolvedValueOnce(resp);
       const result = await dexTokenPairs("0xabc");
       expect(mockFetch).toHaveBeenCalledWith("https://api.dexscreener.com/latest/dex/tokens/0xabc");
-      expect(result.pairs).toBeDefined();
+      expect(result.pairs).toHaveLength(1);
+      expect(result.pairs?.[0]).toMatchObject({ pairAddress: "0xpair", dexId: "uniswap", priceUsd: "1.5" });
     });
   });
 

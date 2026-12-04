@@ -18,38 +18,52 @@ describe("goplus source adapter", () => {
 
     describe("getTokenSecurity", () => {
         it("returns token security data", async () => {
-            mockFetch.mockResolvedValue({ result: { "0x123": { is_honeypot: "0" } } });
-            const result = await getTokenSecurity("1", "0x123");
-            expect(result).toBeDefined();
+            const payload = { code: 1, result: { "0xabc": { is_honeypot: "0" } } };
+            mockFetch.mockResolvedValue(payload);
+            const result = await getTokenSecurity(1, ["0xABC"]);
+            expect(mockFetch).toHaveBeenCalledWith(
+                "https://api.gopluslabs.io/api/v1/token_security/1?contract_addresses=0xabc",
+            );
+            expect(result).toEqual(payload);
         });
 
         it("handles error", async () => {
             mockFetch.mockRejectedValue(new Error("fail"));
-            await expect(getTokenSecurity("1", "0x123")).rejects.toThrow();
+            await expect(getTokenSecurity(1, ["0x123"])).rejects.toThrow("fail");
         });
     });
 
     describe("getAddressSecurity", () => {
         it("returns address security data", async () => {
-            mockFetch.mockResolvedValue({ result: { is_blacklisted: false } });
-            const result = await getAddressSecurity("1", "0x123");
-            expect(result).toBeDefined();
+            const payload = { code: 1, result: { cybercrime: "0" } };
+            mockFetch.mockResolvedValue(payload);
+            const result = await getAddressSecurity(1, "0x123");
+            expect(mockFetch).toHaveBeenCalledWith(
+                "https://api.gopluslabs.io/api/v1/address_security/0x123?chain_id=1",
+            );
+            expect(result).toEqual(payload);
         });
     });
 
     describe("getSupportedChains", () => {
         it("returns supported chains", async () => {
-            mockFetch.mockResolvedValue({ result: [{ id: "1", name: "Ethereum" }] });
+            const payload = { code: 1, result: [{ id: "1", name: "Ethereum" }] };
+            mockFetch.mockResolvedValue(payload);
             const result = await getSupportedChains();
-            expect(result).toBeDefined();
+            expect(mockFetch).toHaveBeenCalledWith("https://api.gopluslabs.io/api/v1/supported_chains");
+            expect(result).toEqual(payload);
         });
     });
 
     describe("getDappSecurity", () => {
         it("returns dapp security data", async () => {
-            mockFetch.mockResolvedValue({ result: { is_phishing: false } });
+            const payload = { code: 1, result: { phishing_site: "0" } };
+            mockFetch.mockResolvedValue(payload);
             const result = await getDappSecurity("https://app.uniswap.org");
-            expect(result).toBeDefined();
+            expect(mockFetch).toHaveBeenCalledWith(
+                "https://api.gopluslabs.io/api/v1/dapp_security?url=https%3A%2F%2Fapp.uniswap.org",
+            );
+            expect(result).toEqual(payload);
         });
     });
 });

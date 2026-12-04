@@ -57,8 +57,11 @@ describe("deribit source adapter", () => {
     describe("getVolatilityIndex", () => {
         it("returns volatility index", async () => {
             mockFetch.mockResolvedValue({ result: { data: [{ timestamp: 1, close: 50 }] } });
-            const result = await getVolatilityIndex("BTC", "1D");
-            expect(result).toBeDefined();
+            const result = await getVolatilityIndex("BTC", 86400);
+            expect(mockFetch).toHaveBeenCalledWith(
+                expect.stringContaining("get_volatility_index_data?currency=BTC&resolution=86400"),
+            );
+            expect(result).toEqual({ data: [{ timestamp: 1, close: 50 }] });
         });
     });
 

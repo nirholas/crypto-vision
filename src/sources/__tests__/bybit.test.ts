@@ -8,23 +8,23 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../../lib/fetcher.js", () => ({ fetchJSON: vi.fn() }));
+vi.mock("../../lib/bq-ingest.js", () => ({ ingestDerivativesSnapshots: vi.fn() }));
 vi.mock("../../lib/cache.js", () => ({
   cache: { wrap: vi.fn((_k: string, _t: number, fn: () => unknown) => fn()) },
 }));
 
 import { fetchJSON } from "../../lib/fetcher.js";
 import {
-  getFundingRate,
+  getFundingRateHistory,
   getHistoricalVolatility,
-  getInstruments,
-  getInsuranceFund,
+  getInstrumentsInfo,
+  getInsurance,
   getKlines,
   getLongShortRatio,
   getOpenInterest,
   getOrderBook,
   getRecentTrades,
-  getRiskLimits,
-  getTicker,
+  getRiskLimit,
   getTickers,
 } from "../bybit.js";
 
@@ -48,8 +48,9 @@ describe("bybit source adapter", () => {
       expect(mockFetch).toHaveBeenCalledWith(
         expect.stringContaining("https://api.bybit.com/v5/market/tickers?category=linear"),
       );
-      expect(result.list).toHaveLength(1);
-      expect(result.list[0].symbol).toBe("BTCUSDT");
+      expect(result).toHaveLength(1);
+      expect(result[0].symbol).toBe("BTCUSDT");
+      expect(result[0].lastPrice).toBe("40000");
     });
 
     it("throws on non-zero retCode", async () => {
@@ -63,15 +64,16 @@ describe("bybit source adapter", () => {
     });
   });
 
-  describe("getTicker", () => {
+  describe("getTickers with symbol", () => {
     it("fetches single ticker", async () => {
       const data = { list: [{ symbol: "ETHUSDT", lastPrice: "2500", highPrice24h: "2600", lowPrice24h: "2400", turnover24h: "5e8", volume24h: "200000", bid1Price: "2499", ask1Price: "2501", prevPrice24h: "2450", price24hPcnt: "0.02" }], category: "linear" };
       mockFetch.mockResolvedValueOnce(bybitEnvelope(data));
-      const result = await getTicker("linear", "ETHUSDT");
+      const result = await getTickers("linear", "ethusdt");
       expect(mockFetch).toHaveBeenCalledWith(
-        expect.stringContaining("symbol=ETHUSDT"),
+        expect.stringContaining("tickers?category=linear&symbol=ETHUSDT"),
       );
-      expect(result.list[0].symbol).toBe("ETHUSDT");
+      expect(result).toHaveLength(1);
+      expect(result[0].symbol).toBe("ETHUSDT");
     });
   });
 
@@ -81,9 +83,19 @@ describe("bybit source adapter", () => {
       mockFetch.mockResolvedValueOnce(bybitEnvelope(data));
       const result = await getKlines("linear", "BTCUSDT", "60");
       expect(mockFetch).toHaveBeenCalledWith(
-        expect.stringContaining("klines?category=linear&symbol=BTCUSDT&interval=60"),
+        expect.stringContaining("kline?category=linear&symbol=BTCUSDT&interval=60&limit=200"),
       );
-      expect(result.list).toHaveLength(1);
+      expect(result).toEqual([
+        {
+          startTime: "1700000000000",
+          openPrice: "40000",
+          highPrice: "41000",
+          lowPrice: "39000",
+          closePrice: "40500",
+          volume: "100",
+          turnover: "4000000",
+        },
+      ]);
     });
   });
 
@@ -102,16 +114,23 @@ describe("bybit source adapter", () => {
       const data = { list: [{ execId: "1", symbol: "BTCUSDT", price: "40000", size: "0.1", side: "Buy", time: "1700000000000", isBlockTrade: false }], category: "linear" };
       mockFetch.mockResolvedValueOnce(bybitEnvelope(data));
       const result = await getRecentTrades("linear", "BTCUSDT");
-      expect(result.list[0].symbol).toBe("BTCUSDT");
+      expect(mockFetch).toHaveBeenCalledWith(
+        expect.stringContaining("recent-trade?category=linear&symbol=BTCUSDT"),
+      );
+      expect(result[0].symbol).toBe("BTCUSDT");
+      expect(result[0].side).toBe("Buy");
     });
   });
 
-  describe("getFundingRate", () => {
+  describe("getFundingRateHistory", () => {
     it("fetches funding rate history", async () => {
       const data = { list: [{ symbol: "BTCUSDT", fundingRate: "0.0001", fundingRateTimestamp: "1700000000000" }], category: "linear" };
       mockFetch.mockResolvedValueOnce(bybitEnvelope(data));
-      const result = await getFundingRate("linear", "BTCUSDT");
-      expect(result.list[0].fundingRate).toBe("0.0001");
+      const result = await getFundingRateHistory("linear", "BTCUSDT");
+      expect(mockFetch).toHaveBeenCalledWith(
+        expect.stringContaining("funding/history?category=linear&symbol=BTCUSDT"),
+      );
+      expect(result[0].fundingRate).toBe("0.0001");
     });
   });
 
@@ -120,34 +139,46 @@ describe("bybit source adapter", () => {
       const data = { list: [{ symbol: "BTCUSDT", openInterest: "50000", timestamp: "1700000000000" }], category: "linear", nextPageCursor: "" };
       mockFetch.mockResolvedValueOnce(bybitEnvelope(data));
       const result = await getOpenInterest("linear", "BTCUSDT", "5min");
-      expect(result.list[0].openInterest).toBe("50000");
+      expect(mockFetch).toHaveBeenCalledWith(
+        expect.stringContaining("open-interest?category=linear&symbol=BTCUSDT&intervalTime=5min"),
+      );
+      expect(result[0].openInterest).toBe("50000");
     });
   });
 
-  describe("getInstruments", () => {
+  describe("getInstrumentsInfo", () => {
     it("fetches instruments info", async () => {
       const data = { list: [{ symbol: "BTCUSDT", contractType: "LinearPerpetual", status: "Trading", baseCoin: "BTC", quoteCoin: "USDT" }], category: "linear" };
       mockFetch.mockResolvedValueOnce(bybitEnvelope(data));
-      const result = await getInstruments("linear");
-      expect(result.list[0].baseCoin).toBe("BTC");
+      const result = await getInstrumentsInfo("linear");
+      expect(mockFetch).toHaveBeenCalledWith(
+        expect.stringContaining("instruments-info?category=linear"),
+      );
+      expect(result[0].baseCoin).toBe("BTC");
     });
   });
 
-  describe("getInsuranceFund", () => {
+  describe("getInsurance", () => {
     it("fetches insurance fund data", async () => {
       const data = { list: [{ coin: "USDT", balance: "5000000000", value: "5000000000" }] };
       mockFetch.mockResolvedValueOnce(bybitEnvelope(data));
-      const result = await getInsuranceFund();
-      expect(result.list[0].coin).toBe("USDT");
+      const result = await getInsurance("usdt");
+      expect(mockFetch).toHaveBeenCalledWith(
+        expect.stringContaining("market/insurance?coin=USDT"),
+      );
+      expect(result[0].coin).toBe("USDT");
     });
   });
 
-  describe("getRiskLimits", () => {
+  describe("getRiskLimit", () => {
     it("fetches risk limits", async () => {
       const data = { list: [{ id: 1, symbol: "BTCUSDT", limit: "2000000", maintainMargin: "0.005", initialMargin: "0.01", maxLeverage: "100" }], category: "linear" };
       mockFetch.mockResolvedValueOnce(bybitEnvelope(data));
-      const result = await getRiskLimits("linear", "BTCUSDT");
-      expect(result.list[0].maxLeverage).toBe("100");
+      const result = await getRiskLimit("linear", "BTCUSDT");
+      expect(mockFetch).toHaveBeenCalledWith(
+        expect.stringContaining("risk-limit?category=linear&symbol=BTCUSDT"),
+      );
+      expect(result[0].maxLeverage).toBe("100");
     });
   });
 
@@ -155,8 +186,11 @@ describe("bybit source adapter", () => {
     it("fetches long/short ratio", async () => {
       const data = { list: [{ buyRatio: "0.52", sellRatio: "0.48", timestamp: "1700000000000" }] };
       mockFetch.mockResolvedValueOnce(bybitEnvelope(data));
-      const result = await getLongShortRatio("linear", "BTCUSDT");
-      expect(result.list[0].buyRatio).toBe("0.52");
+      const result = await getLongShortRatio("linear", "BTCUSDT", "1h");
+      expect(mockFetch).toHaveBeenCalledWith(
+        expect.stringContaining("account-ratio?category=linear&symbol=BTCUSDT&period=1h"),
+      );
+      expect(result[0].buyRatio).toBe("0.52");
     });
   });
 
@@ -164,8 +198,11 @@ describe("bybit source adapter", () => {
     it("fetches historical volatility", async () => {
       const data = [{ period: 7, value: "0.45", time: "1700000000000" }];
       mockFetch.mockResolvedValueOnce(bybitEnvelope(data));
-      const result = await getHistoricalVolatility();
-      expect(result).toHaveLength(1);
+      const result = await getHistoricalVolatility("option", 7);
+      expect(mockFetch).toHaveBeenCalledWith(
+        expect.stringContaining("historical-volatility?category=option&period=7"),
+      );
+      expect(result).toEqual(data);
     });
   });
 });
