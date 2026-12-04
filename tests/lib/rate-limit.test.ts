@@ -224,7 +224,7 @@ describe("rateLimit — 429 response body", () => {
     });
     expect(blocked.status).toBe(429);
 
-    const body = await blocked.json();
+    const body = (await blocked.json()) as { error: string; retryAfter: number; message: string };
     expect(body).toMatchObject({
       error: "RATE_LIMIT_EXCEEDED",
       retryAfter: expect.any(Number),

@@ -18,6 +18,9 @@ export interface TestClientConfig {
   timeout?: number;
 }
 
+/** Header input accepted by fetch (this project's types ship no DOM `HeadersInit`). */
+export type HeadersInput = NonNullable<RequestInit["headers"]>;
+
 /** Typed response wrapper. */
 export interface TypedResponse<T = unknown> {
   status: number;
@@ -39,7 +42,7 @@ export class TestClient {
   }
 
   /** Build headers with optional overrides. */
-  private buildHeaders(extra?: HeadersInit): Headers {
+  private buildHeaders(extra?: HeadersInput): Headers {
     const headers = new Headers(extra);
     if (!headers.has("Accept")) headers.set("Accept", "application/json");
     if (this.apiKey && !headers.has("X-API-Key")) {
@@ -51,7 +54,7 @@ export class TestClient {
   /** Perform a GET request. */
   async get<T = unknown>(
     path: string,
-    options?: { headers?: HeadersInit; timeout?: number },
+    options?: { headers?: HeadersInput; timeout?: number },
   ): Promise<TypedResponse<T>> {
     return this.request<T>("GET", path, undefined, options);
   }
@@ -60,7 +63,7 @@ export class TestClient {
   async post<T = unknown>(
     path: string,
     body: unknown,
-    options?: { headers?: HeadersInit; timeout?: number },
+    options?: { headers?: HeadersInput; timeout?: number },
   ): Promise<TypedResponse<T>> {
     return this.request<T>("POST", path, body, options);
   }
@@ -69,7 +72,7 @@ export class TestClient {
   async put<T = unknown>(
     path: string,
     body: unknown,
-    options?: { headers?: HeadersInit; timeout?: number },
+    options?: { headers?: HeadersInput; timeout?: number },
   ): Promise<TypedResponse<T>> {
     return this.request<T>("PUT", path, body, options);
   }
@@ -77,7 +80,7 @@ export class TestClient {
   /** Perform a DELETE request. */
   async delete<T = unknown>(
     path: string,
-    options?: { headers?: HeadersInit; timeout?: number },
+    options?: { headers?: HeadersInput; timeout?: number },
   ): Promise<TypedResponse<T>> {
     return this.request<T>("DELETE", path, undefined, options);
   }
@@ -86,7 +89,7 @@ export class TestClient {
   async patch<T = unknown>(
     path: string,
     body: unknown,
-    options?: { headers?: HeadersInit; timeout?: number },
+    options?: { headers?: HeadersInput; timeout?: number },
   ): Promise<TypedResponse<T>> {
     return this.request<T>("PATCH", path, body, options);
   }
@@ -114,7 +117,7 @@ export class TestClient {
     method: string,
     path: string,
     body?: unknown,
-    options?: { headers?: HeadersInit; timeout?: number },
+    options?: { headers?: HeadersInput; timeout?: number },
   ): Promise<TypedResponse<T>> {
     const controller = new AbortController();
     const timeoutMs = options?.timeout ?? this.defaultTimeout;

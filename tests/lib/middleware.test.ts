@@ -78,7 +78,7 @@ describe("globalErrorHandler", () => {
     expect(res.status).toBe(404);
     const body = (await res.json()) as Record<string, any>;
     expect(body.code).toBe("NOT_FOUND");
-    expect(body.message).toBe("Resource not found");
+    expect(body.error).toBe("Resource not found");
   });
 
   it("handles SyntaxError (invalid JSON) as 400", async () => {
@@ -121,7 +121,8 @@ describe("globalErrorHandler", () => {
     const res = await app.request("/prod-err");
     expect(res.status).toBe(500);
     const body = (await res.json()) as Record<string, any>;
-    expect(body.message).not.toContain("secret internal details");
+    expect(body.error).toBe("An unexpected error occurred");
+    expect(JSON.stringify(body)).not.toContain("secret internal details");
     expect(body.details).toBeUndefined();
     vi.unstubAllEnvs();
   });

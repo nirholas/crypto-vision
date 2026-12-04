@@ -265,7 +265,7 @@ describe("Self-Hosted Provider", () => {
   });
 
   it("self-hosted provider returns empty string on missing content", () => {
-    const emptyResponse = { choices: [] };
+    const emptyResponse: { choices: Array<{ message?: { content?: string } }> } = { choices: [] };
     const text = emptyResponse.choices?.[0]?.message?.content || "";
     expect(text).toBe("");
   });

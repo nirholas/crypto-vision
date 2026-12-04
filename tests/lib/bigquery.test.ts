@@ -1,5 +1,5 @@
 /**
- * Tests for lib/bigquery.ts — BigQuery client, insertRows, queryAnalytics
+ * Tests for lib/bigquery.ts — BigQuery client, insertRows, query
  *
  * GCP_PROJECT_ID is unset in test, so BigQuery is disabled.
  * We verify graceful degradation: insertRows and queries return silently.
@@ -35,14 +35,16 @@ describe("BigQuery Client (disabled mode)", () => {
         ).resolves.not.toThrow();
     });
 
-    it("getInsertMetrics returns metrics object", () => {
-        const metrics = bq.getInsertMetrics();
-        expect(metrics).toHaveProperty("totalInserts");
-        expect(metrics).toHaveProperty("totalRows");
-        expect(metrics).toHaveProperty("totalErrors");
-        expect(metrics).toHaveProperty("totalRetries");
-        expect(typeof metrics.totalInserts).toBe("number");
-        expect(typeof metrics.totalRows).toBe("number");
+    it("getMetrics reports a disabled client with zeroed counters", () => {
+        expect(bq.getMetrics()).toEqual({
+            enabled: false,
+            totalInserts: 0,
+            totalRows: 0,
+            totalErrors: 0,
+            totalRetries: 0,
+            avgLatencyMs: 0,
+            lastInsertAt: null,
+        });
     });
 
     it("Tables enum contains expected table names", () => {
@@ -54,15 +56,8 @@ describe("BigQuery Client (disabled mode)", () => {
     });
 });
 
-describe("BigQuery queryAnalytics (disabled mode)", () => {
-    it("returns empty array when BigQuery is disabled", async () => {
-        if (typeof bq.queryAnalytics === "function") {
-            const result = await bq.queryAnalytics(
-                "SELECT 1",
-                {},
-            );
-            // When disabled, should return empty or throw gracefully
-            expect(Array.isArray(result) || result === null || result === undefined).toBe(true);
-        }
+describe("BigQuery query (disabled mode)", () => {
+    it("returns an empty array when BigQuery is disabled", async () => {
+        await expect(bq.query("SELECT 1", {})).resolves.toEqual([]);
     });
 });

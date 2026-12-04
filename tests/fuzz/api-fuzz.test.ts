@@ -17,7 +17,7 @@ beforeAll(() => {
     API_KEY = process.env.E2E_API_KEY || "";
 });
 
-function headers(): HeadersInit {
+function headers(): Record<string, string> {
     const h: Record<string, string> = { Accept: "application/json" };
     if (API_KEY) h["X-API-Key"] = API_KEY;
     return h;
@@ -116,6 +116,15 @@ const ATTACK_PAYLOADS = [
     "$(whoami)",
 ];
 
+/**
+ * Percent-encode a payload the way an HTTP client would send it. A lone UTF-16
+ * surrogate cannot be encoded by encodeURIComponent (it throws URIError), so the
+ * payload is round-tripped through UTF-8 first, which turns it into U+FFFD.
+ */
+function encodePayload(payload: string): string {
+    return encodeURIComponent(new TextDecoder().decode(new TextEncoder().encode(payload)));
+}
+
 // ─── Parametric Endpoint Fuzzing ─────────────────────────────
 
 describe("Parametric Endpoint Fuzzing", () => {
@@ -136,7 +145,7 @@ describe("Parametric Endpoint Fuzzing", () => {
                 payload.length > 40 ? `${payload.slice(0, 40)}...` : payload;
 
             it(`${endpoint} handles: ${shortPayload}`, async () => {
-                const url = `${BASE_URL}${endpoint.replace("FUZZ", encodeURIComponent(payload))}`;
+                const url = `${BASE_URL}${endpoint.replace("FUZZ", encodePayload(payload))}`;
                 const { status, body } = await safeFetch(url, { headers: headers() });
 
                 // Server must NEVER return 500 (internal error)

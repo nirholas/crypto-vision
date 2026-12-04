@@ -15,7 +15,7 @@ import {
   MODELS,
   TRAINING_CONFIG,
   TRAINING_HYPERPARAMS
-} from "../../../scripts/training/opensource/config.js";
+} from "../../scripts/training/opensource/config.js";
 
 describe("Model Configurations", () => {
   it("defines all four target models", () => {
@@ -26,14 +26,14 @@ describe("Model Configurations", () => {
   });
 
   it("all models have valid HuggingFace IDs", () => {
-    for (const [name, config] of Object.entries(MODELS)) {
+    for (const config of Object.values(MODELS)) {
       expect(config.huggingFaceId).toMatch(/^[a-zA-Z0-9_-]+\/[a-zA-Z0-9._-]+$/);
     }
   });
 
   it("all models specify valid GPU requirements", () => {
     const validGpus = ["L4", "A100-40GB", "A100-80GB"];
-    for (const [name, config] of Object.entries(MODELS)) {
+    for (const config of Object.values(MODELS)) {
       expect(validGpus).toContain(config.gpuRequirement);
     }
   });
@@ -195,9 +195,10 @@ describe("Hosting Options", () => {
     for (const option of HOSTING_OPTIONS) {
       // Self-hosted has $0/hr rate but low monthly (electricity)
       if (option.hourlyRate > 0) {
-        const computed = Math.round(option.hourlyRate * 24 * 30);
+        const computed = option.hourlyRate * 24 * 30;
         // Allow 30% tolerance for partial-month estimates
-        expect(option.monthlyEstimate).toBeGreaterThan(0);
+        expect(option.monthlyEstimate).toBeGreaterThan(computed * 0.7);
+        expect(option.monthlyEstimate).toBeLessThan(computed * 1.3);
         expect(option.monthlyEstimate).toBeLessThan(2000);
       }
     }
