@@ -37,9 +37,9 @@ vi.mock("ws", () => {
     static CLOSING = CLOSING;
     static CLOSED = CLOSED;
     readyState = OPEN;
-    listeners: Record<string, Function[]> = {};
+    listeners: Record<string, Array<(...args: unknown[]) => void>> = {};
 
-    on(event: string, fn: Function) {
+    on(event: string, fn: (...args: unknown[]) => void) {
       this.listeners[event] = this.listeners[event] || [];
       this.listeners[event].push(fn);
       return this;
