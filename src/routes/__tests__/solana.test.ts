@@ -41,16 +41,36 @@ describe("GET /api/solana/price/:token", () => {
   it("returns price for a token", async () => {
     vi.mocked(jupiter.getPrice).mockResolvedValue({
       data: {
-        SOL: { id: "SOL", mintSymbol: "SOL", vsToken: "USDC", vsTokenSymbol: "USDC", price: 150.5 },
+        SOL: {
+          id: "SOL",
+          mintSymbol: "SOL",
+          vsToken: "USDC",
+          vsTokenSymbol: "USDC",
+          price: 150.5,
+          timeTaken: 0.01,
+        },
       },
-    } as any);
+    });
 
     const res = await app.request("/api/solana/price/SOL");
     expect(res.status).toBe(200);
 
     const json = (await res.json()) as Record<string, any>;
-    expect(json.data.SOL.price).toBe(150.5);
+    expect(json.data).toEqual({
+      mint: "SOL",
+      symbol: "SOL",
+      price: 150.5,
+      vsToken: "USDC",
+      vsTokenSymbol: "USDC",
+    });
     expect(jupiter.getPrice).toHaveBeenCalledWith("SOL");
+  });
+
+  it("returns 404 when Jupiter has no price for the mint", async () => {
+    vi.mocked(jupiter.getPrice).mockResolvedValue({ data: {} });
+
+    const res = await app.request("/api/solana/price/UNKNOWN_MINT");
+    expect(res.status).toBe(404);
   });
 
   it("returns price vs another token when vs param provided", async () => {
@@ -82,17 +102,38 @@ describe("GET /api/solana/prices", () => {
   it("returns batch prices for multiple ids", async () => {
     vi.mocked(jupiter.getPrice).mockResolvedValue({
       data: {
-        SOL: { id: "SOL", price: 150 },
-        BONK: { id: "BONK", price: 0.00002 },
+        SOL: {
+          id: "SOL",
+          mintSymbol: "SOL",
+          vsToken: "USDC",
+          vsTokenSymbol: "USDC",
+          price: 150,
+          timeTaken: 0.01,
+        },
+        BONK: {
+          id: "BONK",
+          mintSymbol: "BONK",
+          vsToken: "USDC",
+          vsTokenSymbol: "USDC",
+          price: 0.00002,
+          timeTaken: 0.01,
+        },
       },
-    } as any);
+    });
 
     const res = await app.request("/api/solana/prices?ids=SOL,BONK");
     expect(res.status).toBe(200);
 
     const json = (await res.json()) as Record<string, any>;
-    expect(json.data.SOL.price).toBe(150);
-    expect(json.data.BONK.price).toBe(0.00002);
+    expect(json.count).toBe(2);
+    expect(json.data).toHaveLength(2);
+
+    const sol = json.data.find((p: Record<string, unknown>) => p.mint === "SOL");
+    const bonk = json.data.find((p: Record<string, unknown>) => p.mint === "BONK");
+    expect(sol.price).toBe(150);
+    expect(sol.symbol).toBe("SOL");
+    expect(bonk.price).toBe(0.00002);
+    expect(jupiter.getPrice).toHaveBeenCalledWith("SOL,BONK");
   });
 
   it("returns 400 when ids parameter missing", async () => {
@@ -125,8 +166,25 @@ describe("GET /api/solana/quote", () => {
       inAmount: "1000000000",
       outAmount: "150500000",
       otherAmountThreshold: "149000000",
-      routePlan: [],
-    } as any);
+      swapMode: "ExactIn",
+      slippageBps: 50,
+      priceImpactPct: "0.01",
+      routePlan: [
+        {
+          swapInfo: {
+            ammKey: "AMM_KEY",
+            label: "Orca",
+            inputMint: "SOL_MINT",
+            outputMint: "USDC_MINT",
+            inAmount: "1000000000",
+            outAmount: "150500000",
+            feeAmount: "300000",
+            feeMint: "SOL_MINT",
+          },
+          percent: 100,
+        },
+      ],
+    });
 
     const res = await app.request(
       "/api/solana/quote?inputMint=SOL_MINT&outputMint=USDC_MINT&amount=1000000000",
@@ -134,18 +192,68 @@ describe("GET /api/solana/quote", () => {
     expect(res.status).toBe(200);
 
     const json = (await res.json()) as Record<string, any>;
-    expect(json.inAmount).toBe("1000000000");
-    expect(json.outAmount).toBe("150500000");
-    expect(jupiter.getQuote).toHaveBeenCalledWith("SOL_MINT", "USDC_MINT", "1000000000", undefined);
+    expect(json.data.inputAmount).toBe("1000000000");
+    expect(json.data.outputAmount).toBe("150500000");
+    expect(json.data.otherAmountThreshold).toBe("149000000");
+    expect(json.data.routePlan).toEqual([
+      {
+        ammKey: "AMM_KEY",
+        label: "Orca",
+        inputMint: "SOL_MINT",
+        outputMint: "USDC_MINT",
+        inAmount: "1000000000",
+        outAmount: "150500000",
+        feeAmount: "300000",
+        feeMint: "SOL_MINT",
+        percent: 100,
+      },
+    ]);
+    expect(jupiter.getQuote).toHaveBeenCalledWith(
+      "SOL_MINT",
+      "USDC_MINT",
+      "1000000000",
+      50,
+      undefined,
+    );
   });
 
   it("passes slippageBps when provided", async () => {
-    vi.mocked(jupiter.getQuote).mockResolvedValue({} as any);
+    vi.mocked(jupiter.getQuote).mockResolvedValue({
+      inputMint: "A",
+      outputMint: "B",
+      inAmount: "100",
+      outAmount: "99",
+      otherAmountThreshold: "98",
+      swapMode: "ExactIn",
+      slippageBps: 100,
+      priceImpactPct: "0",
+      routePlan: [],
+    });
+
+    const res = await app.request(
+      "/api/solana/quote?inputMint=A&outputMint=B&amount=100&slippageBps=100",
+    );
+    expect(res.status).toBe(200);
+    expect(jupiter.getQuote).toHaveBeenCalledWith("A", "B", "100", 100, undefined);
+  });
+
+  it("passes a trimmed dexes list when provided", async () => {
+    vi.mocked(jupiter.getQuote).mockResolvedValue({
+      inputMint: "A",
+      outputMint: "B",
+      inAmount: "100",
+      outAmount: "99",
+      otherAmountThreshold: "98",
+      swapMode: "ExactIn",
+      slippageBps: 50,
+      priceImpactPct: "0",
+      routePlan: [],
+    });
 
     await app.request(
-      "/api/solana/quote?inputMint=A&outputMint=B&amount=100&slippageBps=50",
+      "/api/solana/quote?input_mint=A&output_mint=B&amount=100&dexes=Orca, Raydium",
     );
-    expect(jupiter.getQuote).toHaveBeenCalledWith("A", "B", "100", 50);
+    expect(jupiter.getQuote).toHaveBeenCalledWith("A", "B", "100", 50, ["Orca", "Raydium"]);
   });
 
   it("returns 400 when required params missing", async () => {
@@ -153,7 +261,8 @@ describe("GET /api/solana/quote", () => {
     expect(res.status).toBe(400);
 
     const json = (await res.json()) as Record<string, any>;
-    expect(json.error).toContain("Required");
+    expect(json.error).toContain("Missing required parameter: output_mint");
+    expect(jupiter.getQuote).not.toHaveBeenCalled();
   });
 
   it("returns 400 when no params at all", async () => {
@@ -168,10 +277,26 @@ describe("GET /api/solana/quote", () => {
 
 describe("GET /api/solana/tokens", () => {
   it("returns token list with count", async () => {
-    vi.mocked(jupiter.getTokenList).mockResolvedValue([
-      { address: "SOL_MINT", name: "Solana", symbol: "SOL", decimals: 9 },
-      { address: "USDC_MINT", name: "USD Coin", symbol: "USDC", decimals: 6 },
-    ] as any);
+    vi.mocked(jupiter.getTopTokensByMarketCap).mockResolvedValue([
+      {
+        address: "SOL_MINT",
+        chainId: 101,
+        name: "Solana",
+        symbol: "SOL",
+        decimals: 9,
+        logoURI: "https://example.test/sol.png",
+        tags: ["native"],
+      },
+      {
+        address: "USDC_MINT",
+        chainId: 101,
+        name: "USD Coin",
+        symbol: "USDC",
+        decimals: 6,
+        logoURI: "https://example.test/usdc.png",
+        tags: ["stablecoin"],
+      },
+    ]);
 
     const res = await app.request("/api/solana/tokens");
     expect(res.status).toBe(200);
@@ -179,10 +304,27 @@ describe("GET /api/solana/tokens", () => {
     const json = (await res.json()) as Record<string, any>;
     expect(json.count).toBe(2);
     expect(json.data).toHaveLength(2);
+    expect(json.data[0]).toEqual({
+      mint: "SOL_MINT",
+      name: "Solana",
+      symbol: "SOL",
+      decimals: 9,
+      logo: "https://example.test/sol.png",
+      tags: ["native"],
+    });
+    expect(jupiter.getTopTokensByMarketCap).toHaveBeenCalledWith(50);
+  });
+
+  it("caps the limit query parameter at 200", async () => {
+    vi.mocked(jupiter.getTopTokensByMarketCap).mockResolvedValue([]);
+
+    const res = await app.request("/api/solana/tokens?limit=5000");
+    expect(res.status).toBe(200);
+    expect(jupiter.getTopTokensByMarketCap).toHaveBeenCalledWith(200);
   });
 
   it("propagates source errors as 500", async () => {
-    vi.mocked(jupiter.getTokenList).mockRejectedValue(new Error("fail"));
+    vi.mocked(jupiter.getTopTokensByMarketCap).mockRejectedValue(new Error("fail"));
 
     const res = await app.request("/api/solana/tokens");
     expect(res.status).toBe(500);

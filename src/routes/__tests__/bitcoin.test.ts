@@ -1,12 +1,12 @@
 /**
  * Integration tests for Bitcoin routes.
  *
- * Mocks source adapters (bitcoin, alternative) so no real HTTP calls are made.
+ * Mocks source adapters (bitcoin, coingecko) so no real HTTP calls are made.
  * Uses Hono's app.request() test helper.
  *
- * Covers all 10 endpoints in src/routes/bitcoin.ts:
+ * Covers these endpoints in src/routes/bitcoin.ts:
  *   /price, /stats, /fees, /mempool, /difficulty, /lightning,
- *   /address/:address, /tx/:txid, /block-height, /block/:hash
+ *   /address/:address, /tx/:txid, /block-height, /block/:hashOrHeight
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -24,16 +24,19 @@ vi.mock("../../sources/bitcoin.js", () => ({
   getBTCTransaction: vi.fn(),
   getLatestBlockHeight: vi.fn(),
   getBlock: vi.fn(),
+  getBlockByHeight: vi.fn(),
+  getFeeEstimates: vi.fn(),
+  getAddressTransactions: vi.fn(),
 }));
 
-vi.mock("../../sources/alternative.js", () => ({
-  getBitcoinFees: vi.fn(),
+vi.mock("../../sources/coingecko.js", () => ({
+  getPrice: vi.fn(),
 }));
 
 // ─── Import AFTER mocks ─────────────────────────────────────
 
 import * as btc from "../../sources/bitcoin.js";
-import * as alt from "../../sources/alternative.js";
+import * as cg from "../../sources/coingecko.js";
 import { bitcoinRoutes } from "../bitcoin.js";
 
 // ─── Set up app ──────────────────────────────────────────────
@@ -49,11 +52,19 @@ beforeEach(() => {
 // ═══════════════════════════════════════════════════════════════
 
 describe("GET /api/bitcoin/price", () => {
-  it("returns BTC price ticker for multiple currencies", async () => {
+  it("returns blockchain.info and CoinGecko prices with both sources listed", async () => {
     vi.mocked(btc.getBTCPrice).mockResolvedValue({
       USD: { last: 97250.42, buy: 97240.0, sell: 97260.0, symbol: "$" },
       EUR: { last: 89100.0, buy: 89090.0, sell: 89110.0, symbol: "€" },
       GBP: { last: 76500.0, buy: 76490.0, sell: 76510.0, symbol: "£" },
+    });
+    vi.mocked(cg.getPrice).mockResolvedValue({
+      bitcoin: {
+        usd: 97300,
+        usd_24h_change: 1.5,
+        eur: 89150,
+        eur_24h_change: 1.4,
+      },
     });
 
     const res = await app.request("/api/bitcoin/price");
@@ -62,27 +73,35 @@ describe("GET /api/bitcoin/price", () => {
     const json = (await res.json()) as Record<string, any>;
     expect(json).toHaveProperty("data");
     expect(json).toHaveProperty("timestamp");
-    expect(Array.isArray(json.data)).toBe(true);
-    expect(json.data).toHaveLength(3);
+    expect(Array.isArray(json.data.blockchain)).toBe(true);
+    expect(json.data.blockchain).toHaveLength(3);
 
-    const usd = json.data.find((d: Record<string, unknown>) => d.currency === "USD");
-    expect(usd).toBeDefined();
-    expect(usd.last).toBe(97250.42);
-    expect(usd.buy).toBe(97240.0);
-    expect(usd.sell).toBe(97260.0);
-    expect(usd.symbol).toBe("$");
+    const usd = json.data.blockchain.find((d: Record<string, unknown>) => d.currency === "USD");
+    expect(usd).toEqual({
+      currency: "USD",
+      last: 97250.42,
+      buy: 97240.0,
+      sell: 97260.0,
+      symbol: "$",
+    });
+
+    // 24h change keys are stripped from the CoinGecko block
+    expect(json.data.coingecko).toEqual({ usd: 97300, eur: 89150 });
+    expect(json.data.sources).toEqual(["blockchain.info", "coingecko"]);
+    expect(cg.getPrice).toHaveBeenCalledWith("bitcoin", "usd,eur,gbp,jpy,cny,btc,eth", true);
   });
 
   it("returns correct structure for each currency entry", async () => {
     vi.mocked(btc.getBTCPrice).mockResolvedValue({
       JPY: { last: 14500000, buy: 14490000, sell: 14510000, symbol: "¥" },
     });
+    vi.mocked(cg.getPrice).mockResolvedValue({ bitcoin: { jpy: 14500000 } });
 
     const res = await app.request("/api/bitcoin/price");
     expect(res.status).toBe(200);
 
     const json = (await res.json()) as Record<string, any>;
-    expect(json.data[0]).toMatchObject({
+    expect(json.data.blockchain[0]).toMatchObject({
       currency: "JPY",
       last: 14500000,
       buy: 14490000,
@@ -91,11 +110,32 @@ describe("GET /api/bitcoin/price", () => {
     });
   });
 
-  it("propagates source errors as 500", async () => {
+  it("still serves CoinGecko prices when blockchain.info fails", async () => {
     vi.mocked(btc.getBTCPrice).mockRejectedValue(new Error("blockchain.info down"));
+    vi.mocked(cg.getPrice).mockResolvedValue({ bitcoin: { usd: 97300, usd_24h_change: 1.5 } });
 
     const res = await app.request("/api/bitcoin/price");
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(200);
+
+    const json = (await res.json()) as Record<string, any>;
+    expect(json.data.blockchain).toEqual([]);
+    expect(json.data.coingecko).toEqual({ usd: 97300 });
+    expect(json.data.sources).toEqual(["coingecko"]);
+  });
+
+  it("still serves blockchain.info prices when CoinGecko fails", async () => {
+    vi.mocked(btc.getBTCPrice).mockResolvedValue({
+      USD: { last: 97250.42, buy: 97240.0, sell: 97260.0, symbol: "$" },
+    });
+    vi.mocked(cg.getPrice).mockRejectedValue(new Error("coingecko rate limited"));
+
+    const res = await app.request("/api/bitcoin/price");
+    expect(res.status).toBe(200);
+
+    const json = (await res.json()) as Record<string, any>;
+    expect(json.data.blockchain).toHaveLength(1);
+    expect(json.data.coingecko).toBeNull();
+    expect(json.data.sources).toEqual(["blockchain.info"]);
   });
 });
 
@@ -176,7 +216,7 @@ describe("GET /api/bitcoin/stats", () => {
 
 describe("GET /api/bitcoin/fees", () => {
   it("returns fee estimates on success", async () => {
-    vi.mocked(alt.getBitcoinFees).mockResolvedValue({
+    vi.mocked(btc.getFeeEstimates).mockResolvedValue({
       fastestFee: 45,
       halfHourFee: 35,
       hourFee: 25,
@@ -201,7 +241,7 @@ describe("GET /api/bitcoin/fees", () => {
   });
 
   it("handles low-fee environment", async () => {
-    vi.mocked(alt.getBitcoinFees).mockResolvedValue({
+    vi.mocked(btc.getFeeEstimates).mockResolvedValue({
       fastestFee: 2,
       halfHourFee: 2,
       hourFee: 1,
@@ -218,7 +258,7 @@ describe("GET /api/bitcoin/fees", () => {
   });
 
   it("propagates source errors as 500", async () => {
-    vi.mocked(alt.getBitcoinFees).mockRejectedValue(new Error("mempool.space down"));
+    vi.mocked(btc.getFeeEstimates).mockRejectedValue(new Error("mempool.space down"));
 
     const res = await app.request("/api/bitcoin/fees");
     expect(res.status).toBe(500);
@@ -230,7 +270,16 @@ describe("GET /api/bitcoin/fees", () => {
 // ═══════════════════════════════════════════════════════════════
 
 describe("GET /api/bitcoin/mempool", () => {
+  const mockFees = {
+    fastestFee: 45,
+    halfHourFee: 35,
+    hourFee: 25,
+    economyFee: 15,
+    minimumFee: 5,
+  };
+
   it("returns mempool information", async () => {
+    vi.mocked(btc.getFeeEstimates).mockResolvedValue(mockFees);
     vi.mocked(btc.getMempoolStats).mockResolvedValue({
       count: 45000,
       vsize: 120000000,
@@ -256,6 +305,14 @@ describe("GET /api/bitcoin/mempool", () => {
     expect(data.pendingTxCount).toBe(45000);
     expect(data.virtualSize).toBe(120000000);
     expect(data.totalFee).toBe(3.5);
+    expect(data.fees).toEqual({
+      fastest: 45,
+      halfHour: 35,
+      hour: 25,
+      economy: 15,
+      minimum: 5,
+      unit: "sat/vB",
+    });
     expect(Array.isArray(data.feeHistogram)).toBe(true);
     expect(data.feeHistogram.length).toBeLessThanOrEqual(20);
     expect(data.feeHistogram[0]).toMatchObject({ feeRate: 45, vsize: 500000 });
@@ -268,6 +325,7 @@ describe("GET /api/bitcoin/mempool", () => {
       (i + 1) * 100000,
     ]);
 
+    vi.mocked(btc.getFeeEstimates).mockResolvedValue(mockFees);
     vi.mocked(btc.getMempoolStats).mockResolvedValue({
       count: 80000,
       vsize: 250000000,
@@ -283,6 +341,7 @@ describe("GET /api/bitcoin/mempool", () => {
   });
 
   it("propagates source errors as 500", async () => {
+    vi.mocked(btc.getFeeEstimates).mockResolvedValue(mockFees);
     vi.mocked(btc.getMempoolStats).mockRejectedValue(new Error("mempool API unreachable"));
 
     const res = await app.request("/api/bitcoin/mempool");
@@ -396,6 +455,12 @@ describe("GET /api/bitcoin/lightning", () => {
 
 describe("GET /api/bitcoin/address/:address", () => {
   const testAddress = "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh";
+  const emptyAddress = "bc1qemptyaddress0000000000000000000000000";
+  const pendingAddress = "bc1qspendingaddress000000000000000000000";
+
+  beforeEach(() => {
+    vi.mocked(btc.getAddressTransactions).mockResolvedValue([]);
+  });
 
   it("returns address balance and transaction info", async () => {
     vi.mocked(btc.getAddressBalance).mockResolvedValue({
@@ -432,12 +497,91 @@ describe("GET /api/bitcoin/address/:address", () => {
     expect(data.totalSent).toBe(350000000);
     expect(data.txCount).toBe(42);
     expect(data.unconfirmedTxCount).toBe(1);
-    expect(data.unconfirmedBalance).toBe(10000000 - 0);
+    expect(data.unconfirmedBalance).toBe((10000000 - 0) / 1e8);
+  });
+
+  it("maps recent transactions from the address history", async () => {
+    vi.mocked(btc.getAddressBalance).mockResolvedValue({
+      address: testAddress,
+      chain_stats: {
+        funded_txo_count: 1,
+        funded_txo_sum: 100000,
+        spent_txo_count: 0,
+        spent_txo_sum: 0,
+        tx_count: 1,
+      },
+      mempool_stats: {
+        funded_txo_count: 0,
+        funded_txo_sum: 0,
+        spent_txo_count: 0,
+        spent_txo_sum: 0,
+        tx_count: 0,
+      },
+    });
+    vi.mocked(btc.getAddressTransactions).mockResolvedValue([
+      {
+        txid: "tx-one",
+        version: 2,
+        locktime: 0,
+        vin: [],
+        vout: [
+          { value: 60000, scriptpubkey_address: testAddress },
+          { value: 39000, scriptpubkey_address: "bc1qchange" },
+        ],
+        size: 220,
+        weight: 880,
+        fee: 1000,
+        status: { confirmed: true, block_height: 890000, block_time: 1709400000 },
+      },
+    ]);
+
+    const res = await app.request(`/api/bitcoin/address/${testAddress}`);
+    expect(res.status).toBe(200);
+
+    const json = (await res.json()) as Record<string, any>;
+    expect(btc.getAddressTransactions).toHaveBeenCalledWith(testAddress);
+    expect(json.data.recentTransactions).toEqual([
+      { txid: "tx-one", confirmed: true, blockHeight: 890000, fee: 1000, size: 220, value: 99000 },
+    ]);
+  });
+
+  it("returns an empty history when the transaction lookup fails", async () => {
+    vi.mocked(btc.getAddressBalance).mockResolvedValue({
+      address: testAddress,
+      chain_stats: {
+        funded_txo_count: 1,
+        funded_txo_sum: 100000,
+        spent_txo_count: 0,
+        spent_txo_sum: 0,
+        tx_count: 1,
+      },
+      mempool_stats: {
+        funded_txo_count: 0,
+        funded_txo_sum: 0,
+        spent_txo_count: 0,
+        spent_txo_sum: 0,
+        tx_count: 0,
+      },
+    });
+    vi.mocked(btc.getAddressTransactions).mockRejectedValue(new Error("txs endpoint down"));
+
+    const res = await app.request(`/api/bitcoin/address/${testAddress}`);
+    expect(res.status).toBe(200);
+
+    const json = (await res.json()) as Record<string, any>;
+    expect(json.data.balanceSat).toBe(100000);
+    expect(json.data.recentTransactions).toEqual([]);
+  });
+
+  it("rejects an address with an invalid length with 400", async () => {
+    const res = await app.request("/api/bitcoin/address/bc1qshort");
+    expect(res.status).toBe(400);
+    expect(btc.getAddressBalance).not.toHaveBeenCalled();
   });
 
   it("handles address with zero balance", async () => {
     vi.mocked(btc.getAddressBalance).mockResolvedValue({
-      address: "bc1qempty",
+      address: emptyAddress,
       chain_stats: {
         funded_txo_count: 5,
         funded_txo_sum: 100000000,
@@ -454,7 +598,7 @@ describe("GET /api/bitcoin/address/:address", () => {
       },
     });
 
-    const res = await app.request("/api/bitcoin/address/bc1qempty");
+    const res = await app.request(`/api/bitcoin/address/${emptyAddress}`);
     expect(res.status).toBe(200);
 
     const json = (await res.json()) as Record<string, any>;
@@ -465,7 +609,7 @@ describe("GET /api/bitcoin/address/:address", () => {
 
   it("correctly computes balance with pending outgoing tx", async () => {
     vi.mocked(btc.getAddressBalance).mockResolvedValue({
-      address: "bc1qspending",
+      address: pendingAddress,
       chain_stats: {
         funded_txo_count: 10,
         funded_txo_sum: 200000000,
@@ -482,20 +626,23 @@ describe("GET /api/bitcoin/address/:address", () => {
       },
     });
 
-    const res = await app.request("/api/bitcoin/address/bc1qspending");
+    const res = await app.request(`/api/bitcoin/address/${pendingAddress}`);
     expect(res.status).toBe(200);
 
     const json = (await res.json()) as Record<string, any>;
     // balance = (200M + 0) - (50M + 30M) = 120M
     expect(json.data.balanceSat).toBe(120000000);
-    expect(json.data.unconfirmedBalance).toBe(-30000000);
+    expect(json.data.unconfirmedBalance).toBe(-30000000 / 1e8);
   });
 
-  it("propagates source errors as 500", async () => {
+  it("reports a failed balance lookup as a 502 upstream error", async () => {
     vi.mocked(btc.getAddressBalance).mockRejectedValue(new Error("address lookup failed"));
 
-    const res = await app.request("/api/bitcoin/address/bc1qinvalid");
-    expect(res.status).toBe(500);
+    const res = await app.request(`/api/bitcoin/address/${testAddress}`);
+    expect(res.status).toBe(502);
+
+    const json = (await res.json()) as Record<string, any>;
+    expect(json.code).toBe("UPSTREAM_ERROR");
   });
 });
 
@@ -505,6 +652,8 @@ describe("GET /api/bitcoin/address/:address", () => {
 
 describe("GET /api/bitcoin/tx/:txid", () => {
   const testTxid = "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2";
+  const unconfirmedTxid = "b".repeat(64);
+  const multiIoTxid = "c".repeat(64);
 
   it("returns transaction details for confirmed tx", async () => {
     vi.mocked(btc.getBTCTransaction).mockResolvedValue({
@@ -549,7 +698,7 @@ describe("GET /api/bitcoin/tx/:txid", () => {
 
   it("returns null blockTime for unconfirmed tx", async () => {
     vi.mocked(btc.getBTCTransaction).mockResolvedValue({
-      txid: "unconfirmed_tx_hash",
+      txid: unconfirmedTxid,
       version: 2,
       locktime: 0,
       vin: [
@@ -569,7 +718,7 @@ describe("GET /api/bitcoin/tx/:txid", () => {
       status: { confirmed: false, block_height: 0, block_time: 0 },
     });
 
-    const res = await app.request("/api/bitcoin/tx/unconfirmed_tx_hash");
+    const res = await app.request(`/api/bitcoin/tx/${unconfirmedTxid}`);
     expect(res.status).toBe(200);
 
     const json = (await res.json()) as Record<string, any>;
@@ -583,7 +732,7 @@ describe("GET /api/bitcoin/tx/:txid", () => {
 
   it("handles multi-input multi-output transaction", async () => {
     vi.mocked(btc.getBTCTransaction).mockResolvedValue({
-      txid: "multi_io_tx",
+      txid: multiIoTxid,
       version: 2,
       locktime: 890100,
       vin: [
@@ -601,7 +750,7 @@ describe("GET /api/bitcoin/tx/:txid", () => {
       status: { confirmed: true, block_height: 890150, block_time: 1709495000 },
     });
 
-    const res = await app.request("/api/bitcoin/tx/multi_io_tx");
+    const res = await app.request(`/api/bitcoin/tx/${multiIoTxid}`);
     expect(res.status).toBe(200);
 
     const json = (await res.json()) as Record<string, any>;
@@ -613,8 +762,14 @@ describe("GET /api/bitcoin/tx/:txid", () => {
   it("propagates source errors as 500", async () => {
     vi.mocked(btc.getBTCTransaction).mockRejectedValue(new Error("tx not found"));
 
-    const res = await app.request("/api/bitcoin/tx/deadbeef");
+    const res = await app.request(`/api/bitcoin/tx/${testTxid}`);
     expect(res.status).toBe(500);
+  });
+
+  it("rejects a malformed transaction id with 400", async () => {
+    const res = await app.request("/api/bitcoin/tx/deadbeef");
+    expect(res.status).toBe(400);
+    expect(btc.getBTCTransaction).not.toHaveBeenCalled();
   });
 });
 
@@ -657,8 +812,8 @@ describe("GET /api/bitcoin/block-height", () => {
 // GET /api/bitcoin/block/:hash
 // ═══════════════════════════════════════════════════════════════
 
-describe("GET /api/bitcoin/block/:hash", () => {
-  const blockHash = "0000000000000000000234abc567def890123456789abcdef0123456789abcdef";
+describe("GET /api/bitcoin/block/:hashOrHeight", () => {
+  const blockHash = "0000000000000000000234abc567def890123456789abcdef0123456789abcde";
 
   it("returns block details by hash", async () => {
     vi.mocked(btc.getBlock).mockResolvedValue({
@@ -699,7 +854,7 @@ describe("GET /api/bitcoin/block/:hash", () => {
   });
 
   it("passes hash param to source function", async () => {
-    const specificHash = "000000000000000000023a7c4c1e48abcdef";
+    const specificHash = "000000000000000000023a7c4c1e48abcdef0123456789abcdef0123456789ab";
     vi.mocked(btc.getBlock).mockResolvedValue({
       id: specificHash,
       height: 890100,
@@ -722,8 +877,42 @@ describe("GET /api/bitcoin/block/:hash", () => {
   it("propagates source errors as 500", async () => {
     vi.mocked(btc.getBlock).mockRejectedValue(new Error("block not found"));
 
-    const res = await app.request("/api/bitcoin/block/invalid_hash");
+    const res = await app.request(`/api/bitcoin/block/${blockHash}`);
     expect(res.status).toBe(500);
+  });
+
+  it("looks up a block by height when the path segment is an integer", async () => {
+    vi.mocked(btc.getBlockByHeight).mockResolvedValue({
+      id: blockHash,
+      height: 890234,
+      version: 536870912,
+      timestamp: 1709500000,
+      tx_count: 3400,
+      size: 1500000,
+      weight: 3993000,
+      difficulty: 95672345678901,
+      nonce: 2891734567,
+      bits: 386089497,
+      previousblockhash: "00000000000000000001abcdef1234567890abcdef1234567890abcdef123456",
+    });
+
+    const res = await app.request("/api/bitcoin/block/890234");
+    expect(res.status).toBe(200);
+    expect(btc.getBlockByHeight).toHaveBeenCalledWith(890234);
+    expect(btc.getBlock).not.toHaveBeenCalled();
+
+    const json = (await res.json()) as Record<string, any>;
+    expect(json.data.id).toBe(blockHash);
+    expect(json.data.height).toBe(890234);
+    expect(json.data.time).toBe(new Date(1709500000 * 1000).toISOString());
+    expect(json).toHaveProperty("source", "mempool.space");
+  });
+
+  it("rejects a value that is neither a height nor a 64-character hash with 400", async () => {
+    const res = await app.request("/api/bitcoin/block/invalid_hash");
+    expect(res.status).toBe(400);
+    expect(btc.getBlock).not.toHaveBeenCalled();
+    expect(btc.getBlockByHeight).not.toHaveBeenCalled();
   });
 });
 
@@ -736,6 +925,7 @@ describe("Cross-cutting concerns", () => {
     vi.mocked(btc.getBTCPrice).mockResolvedValue({
       USD: { last: 97000, buy: 96990, sell: 97010, symbol: "$" },
     });
+    vi.mocked(cg.getPrice).mockResolvedValue({ bitcoin: { usd: 97000 } });
 
     const res = await app.request("/api/bitcoin/price");
     const json = (await res.json()) as Record<string, any>;

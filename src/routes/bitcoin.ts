@@ -36,7 +36,6 @@ import { Hono } from "hono";
 import * as btc from "../sources/bitcoin.js";
 import * as blockchain from "../sources/blockchain.js";
 import * as cg from "../sources/coingecko.js";
-import * as alt from "../sources/alternative.js";
 import { ApiError } from "../lib/api-error.js";
 
 export const bitcoinRoutes = new Hono();

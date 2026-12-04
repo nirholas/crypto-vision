@@ -47,7 +47,7 @@ app.route("/", solanaRoutes);
 
 // ─── Fixtures ────────────────────────────────────────────────
 
-const MOCK_SOL_DETAIL = {
+const MOCK_SOL_DETAIL: cg.CoinDetail = {
   id: "solana",
   symbol: "sol",
   name: "Solana",
@@ -69,6 +69,11 @@ const MOCK_SOL_DETAIL = {
     circulating_supply: 440_000_000,
     total_supply: 580_000_000,
     max_supply: null,
+    ath: { usd: 260 },
+    ath_date: { usd: "2021-11-06T21:54:35.825Z" },
+    ath_change_percentage: { usd: -44 },
+    atl: { usd: 0.5 },
+    atl_date: { usd: "2020-05-11T19:35:23.449Z" },
   },
 };
 
@@ -225,7 +230,7 @@ beforeEach(() => {
 
 describe("GET /overview", () => {
   it("returns full Solana ecosystem overview", async () => {
-    vi.mocked(cg.getCoinDetail).mockResolvedValue(MOCK_SOL_DETAIL as ReturnType<typeof cg.getCoinDetail> extends Promise<infer U> ? U : never);
+    vi.mocked(cg.getCoinDetail).mockResolvedValue(MOCK_SOL_DETAIL);
     vi.mocked(jupiter.getTokenList).mockResolvedValue([MOCK_TOKEN, MOCK_MEME_TOKEN]);
     vi.mocked(jupiter.getRecentTps).mockResolvedValue(MOCK_TPS);
     vi.mocked(jupiter.getValidators).mockResolvedValue([MOCK_VALIDATOR, MOCK_DELINQUENT_VALIDATOR]);

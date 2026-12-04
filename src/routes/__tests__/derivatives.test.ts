@@ -59,11 +59,14 @@ describe("GET /api/derivatives/funding", () => {
     expect(json).toHaveProperty("timestamp");
   });
 
-  it("propagates source errors as 500", async () => {
+  it("reports source errors as a 502 upstream error", async () => {
     vi.mocked(glass.getFundingRates).mockRejectedValue(new Error("CoinGlass down"));
 
     const res = await app.request("/api/derivatives/funding");
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(502);
+
+    const json = (await res.json()) as Record<string, any>;
+    expect(json.code).toBe("UPSTREAM_ERROR");
   });
 });
 
@@ -107,11 +110,14 @@ describe("GET /api/derivatives/funding/:symbol", () => {
     expect(json.error).toContain("not found");
   });
 
-  it("propagates source errors as 500", async () => {
+  it("reports source errors as a 502 upstream error", async () => {
     vi.mocked(glass.getFundingRates).mockRejectedValue(new Error("API error"));
 
     const res = await app.request("/api/derivatives/funding/btc");
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(502);
+
+    const json = (await res.json()) as Record<string, any>;
+    expect(json.code).toBe("UPSTREAM_ERROR");
   });
 });
 
@@ -158,11 +164,14 @@ describe("GET /api/derivatives/oi", () => {
     expect(json.data).toHaveLength(3);
   });
 
-  it("propagates source errors as 500", async () => {
+  it("reports source errors as a 502 upstream error", async () => {
     vi.mocked(glass.getOpenInterest).mockRejectedValue(new Error("timeout"));
 
     const res = await app.request("/api/derivatives/oi");
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(502);
+
+    const json = (await res.json()) as Record<string, any>;
+    expect(json.code).toBe("UPSTREAM_ERROR");
   });
 });
 
@@ -191,11 +200,14 @@ describe("GET /api/derivatives/oi/:symbol", () => {
     expect(json.data[1].exchange).toBe("OKX");
   });
 
-  it("propagates source errors as 500", async () => {
+  it("reports source errors as a 502 upstream error", async () => {
     vi.mocked(glass.getOIByExchange).mockRejectedValue(new Error("API error"));
 
     const res = await app.request("/api/derivatives/oi/eth");
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(502);
+
+    const json = (await res.json()) as Record<string, any>;
+    expect(json.code).toBe("UPSTREAM_ERROR");
   });
 });
 
@@ -256,11 +268,14 @@ describe("GET /api/derivatives/liquidations", () => {
     expect(json.data).toHaveLength(2);
   });
 
-  it("propagates source errors as 500", async () => {
+  it("reports source errors as a 502 upstream error", async () => {
     vi.mocked(glass.getLiquidations).mockRejectedValue(new Error("fail"));
 
     const res = await app.request("/api/derivatives/liquidations");
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(502);
+
+    const json = (await res.json()) as Record<string, any>;
+    expect(json.code).toBe("UPSTREAM_ERROR");
   });
 });
 
@@ -301,10 +316,13 @@ describe("GET /api/derivatives/long-short/:symbol", () => {
     expect(json.interval).toBe("h4");
   });
 
-  it("propagates source errors as 500", async () => {
+  it("reports source errors as a 502 upstream error", async () => {
     vi.mocked(glass.getLongShortRatio).mockRejectedValue(new Error("API error"));
 
     const res = await app.request("/api/derivatives/long-short/btc");
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(502);
+
+    const json = (await res.json()) as Record<string, any>;
+    expect(json.code).toBe("UPSTREAM_ERROR");
   });
 });
