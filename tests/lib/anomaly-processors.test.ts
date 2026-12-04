@@ -125,8 +125,9 @@ describe("Anomaly Processors", () => {
             expect(spy).toHaveBeenCalledWith(
                 "exchange_inflow",
                 "BTC:binance",
-                expect.any(String),
+                "inflow_usd",
                 1000,
+                { exchange: "binance", token: "BTC", direction: "inflow" },
             );
             spy.mockRestore();
         });
@@ -137,8 +138,9 @@ describe("Anomaly Processors", () => {
             expect(spy).toHaveBeenCalledWith(
                 "exchange_outflow",
                 "ETH:coinbase",
-                expect.any(String),
+                "outflow_usd",
                 5000,
+                { exchange: "coinbase", token: "ETH", direction: "outflow" },
             );
             spy.mockRestore();
         });

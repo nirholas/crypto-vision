@@ -68,11 +68,36 @@ describe("SlidingWindow", () => {
     expect(w.modifiedZScore(100)).toBe(0);
   });
 
-  it("modifiedZScore returns 0 when MAD is 0 (all values identical)", () => {
+  it("modifiedZScore handles a flat history, where MAD is 0, without dividing by zero", () => {
     const w = new SlidingWindow(100);
     for (let i = 0; i < 10; i++) w.add(5);
     expect(w.modifiedZScore(5)).toBe(0);
-    expect(w.modifiedZScore(10)).toBe(0); // MAD=0 so division by zero → 0
+    // Double the only value ever seen is an outlier, not a non-event
+    expect(w.modifiedZScore(10)).toBeGreaterThan(10);
+    expect(Number.isFinite(w.modifiedZScore(10))).toBe(true);
+  });
+
+  it("modifiedZScore returns 0 for a history of zeros and a zero value", () => {
+    const w = new SlidingWindow(100);
+    for (let i = 0; i < 10; i++) w.add(0);
+    expect(w.modifiedZScore(0)).toBe(0);
+  });
+
+  it("modifiedZScore scores a jump off a flat history as an outlier", () => {
+    const w = new SlidingWindow(100);
+    for (let i = 0; i < 50; i++) w.add(100);
+    w.add(150);
+    // MAD is 0 here: 50 of the 51 values sit on the median
+    expect(w.modifiedZScore(150)).toBeGreaterThan(10);
+    expect(w.modifiedZScore(50)).toBeLessThan(-10);
+  });
+
+  it("modifiedZScore does not score a negligible tick off a flat history as an outlier", () => {
+    const w = new SlidingWindow(100);
+    for (let i = 0; i < 50; i++) w.add(100);
+    w.add(100.01);
+    // A 0.01% move is small against the value itself, however flat the history was
+    expect(Math.abs(w.modifiedZScore(100.01))).toBeLessThan(1);
   });
 
   it("modifiedZScore detects outliers", () => {
@@ -149,6 +174,14 @@ describe("AnomalyEngine", () => {
     // Slight variation should not trigger
     const result = anomalyEngine.ingest("price_spike", "bitcoin", "price", 50003);
     expect(result).toBeNull();
+  });
+
+  it("does not alert on a negligible move after a perfectly flat history", () => {
+    for (let i = 0; i < 100; i++) {
+      anomalyEngine.ingest("price_spike", "bitcoin", "price", 50000);
+    }
+    // 0.002% above a flat series is a tick, not a spike
+    expect(anomalyEngine.ingest("price_spike", "bitcoin", "price", 50001)).toBeNull();
   });
 
   it("detects price spikes beyond threshold", () => {
@@ -283,22 +316,21 @@ describe("AnomalyEngine", () => {
   });
 
   it("detects stablecoin depegs at 2σ threshold", () => {
-    // Stablecoin prices should cluster around $1.00
+    // Stablecoin prices cluster around $1.00: a fixed cycle of -4, -2, 0, +2, +4 basis points of a cent
     for (let i = 0; i < 20; i++) {
-      anomalyEngine.ingest("stablecoin_depeg", "usdt", "price_usd", 1.0 + (Math.random() - 0.5) * 0.001);
+      anomalyEngine.ingest("stablecoin_depeg", "usdt", "price_usd", 1.0 + ((i % 5) - 2) * 0.0002);
     }
 
-    // Minor deviation — should not alert
-    const minor = anomalyEngine.ingest("stablecoin_depeg", "usdt", "price_usd", 1.002);
+    // A move inside the usual band (median absolute deviation is 0.0002) should not alert
+    const minor = anomalyEngine.ingest("stablecoin_depeg", "usdt", "price_usd", 1.0003);
     expect(minor).toBeNull();
 
-    // Significant depeg
+    // A 5% depeg is far outside it
     const depeg = anomalyEngine.ingest("stablecoin_depeg", "usdt", "price_usd", 0.95);
-    // May or may not trigger depending on data distribution, but shouldn't crash
-    if (depeg) {
-      expect(depeg.type).toBe("stablecoin_depeg");
-      expect(depeg.severity).toBeDefined();
-    }
+    expect(depeg).not.toBeNull();
+    expect(depeg!.type).toBe("stablecoin_depeg");
+    expect(depeg!.severity).toBe("critical");
+    expect(depeg!.deviation).toBeLessThan(-100);
   });
 
   it("returns unknown type as null", () => {

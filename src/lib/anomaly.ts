@@ -59,6 +59,13 @@ interface TimeSeriesWindow {
   maxSize: number;
 }
 
+/**
+ * Smallest scale, as a fraction of the median, used to score a value against a
+ * flat history. With 0.001 a move has to exceed roughly 0.1% of the usual
+ * value per unit of z-score before a flat series reports it.
+ */
+const FLAT_SERIES_MIN_RELATIVE_SCALE = 0.001;
+
 class SlidingWindow implements TimeSeriesWindow {
   values: number[] = [];
   timestamps: number[] = [];
@@ -109,7 +116,7 @@ class SlidingWindow implements TimeSeriesWindow {
    *
    * The constant 0.6745 is the 0.75th quantile of the standard normal distribution.
    * This makes the modified z-score comparable to the standard z-score for normally
-   * distributed data.
+   * distributed data. When MAD is 0 the mean absolute deviation is used instead.
    */
   modifiedZScore(value: number): number {
     if (this.values.length < 3) return 0;
@@ -121,8 +128,18 @@ class SlidingWindow implements TimeSeriesWindow {
       sortedDeviations.length % 2 !== 0
         ? sortedDeviations[madMid]
         : (sortedDeviations[madMid - 1] + sortedDeviations[madMid]) / 2;
-    if (mad === 0) return 0;
-    return (0.6745 * (value - med)) / mad;
+    if (mad !== 0) return (0.6745 * (value - med)) / mad;
+
+    // More than half the history sits exactly on the median (flat series), so MAD is 0 and
+    // would hide every deviation. Fall back to the mean absolute deviation with the
+    // Iglewicz-Hoaglin constant 1.253314, which scores a jump off a flat series as large.
+    // On a perfectly flat series that deviation comes from the new value alone and shrinks
+    // with the window size, so the scale is floored relative to the median: otherwise the
+    // first tick of any size would score as extreme.
+    const meanAbsDev = deviations.reduce((a, b) => a + b, 0) / deviations.length;
+    const scale = Math.max(1.253314 * meanAbsDev, Math.abs(med) * FLAT_SERIES_MIN_RELATIVE_SCALE);
+    if (scale === 0) return 0;
+    return (value - med) / scale;
   }
 
   /** Exponentially weighted moving average */
