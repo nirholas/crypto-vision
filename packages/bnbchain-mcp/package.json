@@ -73,6 +73,7 @@
     "access": "public"
   },
   "overrides": {
+    "glob@^7": "^14.0.6",
     "elliptic": ">=6.6.1",
     "esbuild": "^0.28.1",
     "fast-xml-parser": "^5.7.0",

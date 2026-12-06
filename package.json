@@ -65,7 +65,8 @@
     "zod": "^3.24.0"
   },
   "overrides": {
-    "minimatch@11.0.4": "^11.0.7",
+    "glob@^10": "^14.0.6",
+    "minimatch@^11": "^11.0.8",
     "@esbuild-kit/core-utils": {
       "esbuild": ">=0.25.0"
     },
@@ -78,8 +79,8 @@
     "brace-expansion@^5": "^5.0.12",
     "js-yaml@^4": "^4.3.2",
     "uuid@^9": "^11.1.1",
-    "minimatch@^9": "^11.0.1",
-    "minimatch@^10": "^11.0.1"
+    "minimatch@^9": "^11.0.8",
+    "minimatch@^10": "^11.0.8"
   },
   "engines": {
     "node": ">=22"
