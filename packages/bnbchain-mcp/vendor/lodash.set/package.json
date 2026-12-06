@@ -1,0 +1,11 @@
+{
+  "name": "lodash.set",
+  "version": "4.3.3",
+  "description": "Drop-in replacement for the abandoned lodash.set 4.3.2 that re-exports set from patched lodash (GHSA-p6mc-m468-83gw).",
+  "main": "index.js",
+  "license": "MIT",
+  "private": true,
+  "dependencies": {
+    "lodash": "^4.18.0"
+  }
+}

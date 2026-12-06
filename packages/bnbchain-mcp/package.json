@@ -51,6 +51,7 @@
     "cors": "^2.8.6",
     "dotenv": "^16.6.1",
     "express": "^4.22.1",
+    "lodash.set": "file:./vendor/lodash.set",
     "mime": "^4.1.0",
     "reflect-metadata": "^0.2.2",
     "viem": "^2.0.0",
@@ -108,6 +109,7 @@
     "bn.js@^4": "^4.12.3",
     "rimraf@^3": {
       "glob": "^14.0.6"
-    }
+    },
+    "lodash.set": "$lodash.set"
   }
 }
