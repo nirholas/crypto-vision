@@ -412,7 +412,7 @@ const CryptoPanicPostSchema = z.object({
   source: CryptoPanicSourceSchema,
   currencies: z.array(CryptoPanicCurrencySchema).nullable().default([]),
   votes: CryptoPanicVotesSchema.optional(),
-  metadata: z.record(z.unknown()).optional(),
+  metadata: z.record(z.string(), z.unknown()).optional(),
 });
 
 const CryptoPanicResponseSchema = z.object({

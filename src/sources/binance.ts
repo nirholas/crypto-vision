@@ -212,7 +212,7 @@ export const SymbolInfoSchema = z.object({
   icebergAllowed: z.boolean().optional(),
   isSpotTradingAllowed: z.boolean().optional(),
   isMarginTradingAllowed: z.boolean().optional(),
-  filters: z.array(z.record(z.unknown())).optional(),
+  filters: z.array(z.record(z.string(), z.unknown())).optional(),
   permissions: z.array(z.string()).optional(),
 });
 

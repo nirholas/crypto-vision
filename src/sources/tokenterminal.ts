@@ -159,7 +159,7 @@ export interface MarketMetrics {
 /** Parse raw API response into validated TTProject array */
 function parseProjects(raw: unknown): TTProject[] {
   const wrapper = z
-    .object({ data: z.array(z.record(z.unknown())) })
+    .object({ data: z.array(z.record(z.string(), z.unknown())) })
     .safeParse(raw);
   if (!wrapper.success) {
     logger.warn({ error: wrapper.error.message }, "TT projects parse failed");
@@ -184,7 +184,7 @@ function parseProjects(raw: unknown): TTProject[] {
 /** Parse timeseries array from API response */
 function parseTimeseries(raw: unknown): TTMetricTimeseries[] {
   const wrapper = z
-    .object({ data: z.array(z.record(z.unknown())) })
+    .object({ data: z.array(z.record(z.string(), z.unknown())) })
     .safeParse(raw);
   if (!wrapper.success) {
     logger.warn(
@@ -242,7 +242,7 @@ export async function getProjectDetail(
   id: string,
 ): Promise<{ data: TTProject | null }> {
   const raw = await ttFetch<unknown>(`/projects/${encodeURIComponent(id)}`, 120);
-  const wrapper = z.object({ data: z.record(z.unknown()) }).safeParse(raw);
+  const wrapper = z.object({ data: z.record(z.string(), z.unknown()) }).safeParse(raw);
   if (!wrapper.success) {
     logger.warn({ id, error: wrapper.error.message }, "TT project detail parse failed");
     return { data: null };
@@ -286,7 +286,7 @@ export async function getProjectFinancials(
     `/projects/${encodeURIComponent(id)}/financials`,
     120,
   );
-  const wrapper = z.object({ data: z.record(z.unknown()) }).safeParse(raw);
+  const wrapper = z.object({ data: z.record(z.string(), z.unknown()) }).safeParse(raw);
   if (!wrapper.success) {
     logger.warn(
       { id, error: wrapper.error.message },
@@ -305,7 +305,7 @@ export async function getMarketSectors(): Promise<{
 }> {
   const raw = await ttFetch<unknown>("/market-sectors", 300);
   const wrapper = z
-    .object({ data: z.array(z.record(z.unknown())) })
+    .object({ data: z.array(z.record(z.string(), z.unknown())) })
     .safeParse(raw);
   if (!wrapper.success) {
     logger.warn(
