@@ -1,13 +1,17 @@
 /**
  * Integration tests for Exchanges routes.
  *
- * Mocks CoinCap, Bybit, Deribit, and OKX source adapters.
+ * Mocks CoinGecko, CoinCap, Bybit, Deribit, and OKX source adapters.
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { Hono } from "hono";
 
 // ─── Mock sources BEFORE importing routes ────────────────────
+
+vi.mock("../../sources/coingecko.js", () => ({
+  getExchanges: vi.fn(),
+}));
 
 vi.mock("../../sources/coincap.js", () => ({
   getExchanges: vi.fn(),
@@ -37,6 +41,7 @@ vi.mock("../../sources/okx.js", () => ({
   getMarkPrice: vi.fn(),
 }));
 
+import * as cg from "../../sources/coingecko.js";
 import * as coincap from "../../sources/coincap.js";
 import * as bybit from "../../sources/bybit.js";
 import * as deribit from "../../sources/deribit.js";
@@ -47,6 +52,60 @@ const app = new Hono().route("/api/exchanges", exchangesRoutes);
 
 beforeEach(() => {
   vi.clearAllMocks();
+});
+
+// ─── GET /api/exchanges (CoinGecko rankings) ─────────────────
+
+describe("GET /api/exchanges", () => {
+  const rankedExchange = {
+    id: "alpha",
+    name: "Alpha Exchange",
+    year_established: 2017,
+    country: "Cayman Islands",
+    trade_volume_24h_btc: 123456.78,
+    trust_score: 10,
+    trust_score_rank: 1,
+  };
+
+  it("returns normalised CoinGecko exchange rankings with default paging", async () => {
+    vi.mocked(cg.getExchanges).mockResolvedValue([rankedExchange]);
+
+    const res = await app.request("/api/exchanges");
+    expect(res.status).toBe(200);
+    const json = (await res.json()) as Record<string, any>;
+    expect(cg.getExchanges).toHaveBeenCalledWith(1, 100);
+    expect(json.page).toBe(1);
+    expect(json.perPage).toBe(100);
+    expect(json.data).toEqual([
+      {
+        id: "alpha",
+        name: "Alpha Exchange",
+        yearEstablished: 2017,
+        country: "Cayman Islands",
+        volume24hBtc: 123456.78,
+        trustScore: 10,
+        rank: 1,
+      },
+    ]);
+    expect(typeof json.timestamp).toBe("string");
+  });
+
+  it("passes page and per_page through to CoinGecko", async () => {
+    vi.mocked(cg.getExchanges).mockResolvedValue([]);
+
+    const res = await app.request("/api/exchanges?page=3&per_page=50");
+    expect(res.status).toBe(200);
+    expect(cg.getExchanges).toHaveBeenCalledWith(3, 50);
+  });
+
+  it.each(["page=0", "page=abc", "per_page=0", "per_page=251"])(
+    "rejects invalid query %s with 400",
+    async (query) => {
+      const res = await app.request(`/api/exchanges?${query}`);
+      expect(res.status).toBe(400);
+      expect(cg.getExchanges).not.toHaveBeenCalled();
+    },
+  );
 });
 
 // ═══════════════════════════════════════════════════════════════

@@ -1,9 +1,10 @@
 /**
  * Crypto Vision — Exchanges Route
  *
- * Extended exchange data: CoinCap exchanges, markets, rates.
+ * Extended exchange data: CoinGecko rankings, CoinCap exchanges, markets, rates.
  * Also: Bybit insurance fund, Deribit index prices.
  *
+ * GET /api/exchanges                     - Exchange rankings by trust score (CoinGecko)
  * GET /api/exchanges/list                — Ranked list of exchanges (CoinCap)
  * GET /api/exchanges/:id                 — Single exchange detail
  * GET /api/exchanges/:id/markets         — Markets on an exchange
@@ -16,6 +17,9 @@
  */
 
 import { Hono } from "hono";
+import { z } from "zod";
+import { PageSchema, limitSchema, validateQueries } from "../lib/validation.js";
+import * as cg from "../sources/coingecko.js";
 import * as coincap from "../sources/coincap.js";
 import * as bybit from "../sources/bybit.js";
 import type { BybitCategory } from "../sources/bybit.js";
@@ -23,6 +27,33 @@ import * as deribit from "../sources/deribit.js";
 import * as okx from "../sources/okx.js";
 
 export const exchangesRoutes = new Hono();
+
+const ExchangeRankingsQuerySchema = z.object({
+  page: PageSchema,
+  per_page: limitSchema(100, 250),
+});
+
+exchangesRoutes.get("/", async (c) => {
+  const q = validateQueries(c, ExchangeRankingsQuerySchema);
+  if (!q.success) return q.error;
+  const { page, per_page: perPage } = q.data;
+
+  const data = await cg.getExchanges(page, perPage);
+  return c.json({
+    data: data.map((ex) => ({
+      id: ex.id,
+      name: ex.name,
+      yearEstablished: ex.year_established,
+      country: ex.country,
+      volume24hBtc: ex.trade_volume_24h_btc,
+      trustScore: ex.trust_score,
+      rank: ex.trust_score_rank,
+    })),
+    page,
+    perPage,
+    timestamp: new Date().toISOString(),
+  });
+});
 
 exchangesRoutes.get("/list", async (c) => {
   const { data } = await coincap.getExchanges();
