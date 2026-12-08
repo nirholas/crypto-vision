@@ -14,7 +14,14 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { createServer } from "node:net";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+// The server gives /api/* handlers 30s before answering 504 (src/index.ts
+// requestTimeout). Wait longer than that so a slow upstream is observed as the
+// tolerated 504 instead of failing the test on the client-side timeout.
+const SERVER_REQUEST_TIMEOUT_MS = 30_000;
+const CLIENT_ABORT_MS = SERVER_REQUEST_TIMEOUT_MS + 5_000;
+vi.setConfig({ testTimeout: CLIENT_ABORT_MS + 5_000 });
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, "../..");
@@ -102,7 +109,7 @@ afterAll(async () => {
 
 async function get(path: string): Promise<Response> {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 15_000);
+    const timeout = setTimeout(() => controller.abort(), CLIENT_ABORT_MS);
     try {
         return await fetch(`${BASE_URL}${path}`, {
             headers: {
@@ -121,7 +128,7 @@ async function post(
     body: unknown,
 ): Promise<Response> {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 15_000);
+    const timeout = setTimeout(() => controller.abort(), CLIENT_ABORT_MS);
     try {
         return await fetch(`${BASE_URL}${path}`, {
             method: "POST",
@@ -157,7 +164,7 @@ describe("Health & Meta", () => {
         expect([200, 503]).toContain(res.status);
         const body = (await res.json()) as Record<string, unknown>;
         expect(body).toHaveProperty("status");
-        expect(["ok", "degraded"]).toContain(body.status);
+        expect(["healthy", "degraded"]).toContain(body.status);
         expect(body).toHaveProperty("uptime");
         expect(body).toHaveProperty("cache");
         expect(body).toHaveProperty("queues");

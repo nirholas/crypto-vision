@@ -1,8 +1,9 @@
 /**
  * Rate Limiting Integration Tests — Verify rate limit enforcement and recovery.
  *
- * Spins up the server with a LOW rate limit, hammers it, verifies 429 responses,
- * checks Retry-After header, then verifies recovery after the window expires.
+ * Spins up the server, exhausts the public tier limit, verifies the 429
+ * response and its Retry-After header, and checks that limits are tracked per
+ * identity rather than per endpoint.
  */
 
 import { spawn, type ChildProcess } from "node:child_process";
@@ -108,132 +109,80 @@ async function get(
 
 // ─── Tests ───────────────────────────────────────────────────
 
+// Rate limiting runs before any handler, so these tests use endpoints that
+// answer locally. That keeps them about the limiter, not upstream latency.
+const LOCAL_ENDPOINT = "/api/ai/providers";
+const OTHER_LOCAL_ENDPOINT = "/api";
+
 describe("Rate Limit Headers", () => {
   it("includes X-RateLimit-* headers on successful responses", async () => {
-    const res = await get("/api/coins", API_KEY);
+    const res = await get(LOCAL_ENDPOINT, API_KEY);
+    expect(res.status).toBe(200);
 
-    // If rate limit headers are present, validate their format
-    const limit = res.headers.get("x-ratelimit-limit");
-    const remaining = res.headers.get("x-ratelimit-remaining");
-    const reset = res.headers.get("x-ratelimit-reset");
-
-    if (limit) {
-      expect(Number(limit)).toBeGreaterThan(0);
-      expect(Number(limit)).toBeLessThanOrEqual(10_000);
-    }
-    if (remaining) {
-      expect(Number(remaining)).toBeGreaterThanOrEqual(0);
-    }
-    if (reset) {
-      expect(Number(reset)).toBeGreaterThan(0);
-    }
+    expect(Number(res.headers.get("x-ratelimit-limit"))).toBeGreaterThan(0);
+    expect(Number(res.headers.get("x-ratelimit-remaining"))).toBeGreaterThanOrEqual(0);
+    expect(Number(res.headers.get("x-ratelimit-reset"))).toBeGreaterThan(0);
+    expect(res.headers.get("x-ratelimit-tier")).toBe("pro");
   });
 
   it("X-RateLimit-Remaining decreases with each request", async () => {
-    const res1 = await get("/api/coins", API_KEY);
-    const remaining1 = res1.headers.get("x-ratelimit-remaining");
+    const res1 = await get(LOCAL_ENDPOINT, API_KEY);
+    const res2 = await get(LOCAL_ENDPOINT, API_KEY);
 
-    const res2 = await get("/api/coins", API_KEY);
-    const remaining2 = res2.headers.get("x-ratelimit-remaining");
-
-    if (remaining1 && remaining2) {
-      expect(Number(remaining2)).toBeLessThanOrEqual(Number(remaining1));
-    }
+    expect(Number(res2.headers.get("x-ratelimit-remaining"))).toBe(
+      Number(res1.headers.get("x-ratelimit-remaining")) - 1,
+    );
   });
 });
 
 describe("Rate Limit Enforcement", () => {
-  it(
-    "returns 429 after exceeding limit with rapid requests",
-    { timeout: 120_000 },
-    async () => {
-      // Use a unique "identity" so we don't pollute other tests.
-      // Many rate limiters key by IP — we use a unique API key per run.
-      const uniqueKey = `rl-exhaust-${Date.now()}`;
+  it("returns 429 with Retry-After once the public tier limit is exceeded", async () => {
+    // Requests without a key get the public tier, keyed by client IP.
+    const first = await get(LOCAL_ENDPOINT);
+    expect(first.status).toBe(200);
+    expect(first.headers.get("x-ratelimit-tier")).toBe("public");
+    const limit = Number(first.headers.get("x-ratelimit-limit"));
+    expect(limit).toBeGreaterThan(0);
 
-      // The default rate limit is 200/60s for pro tier.
-      // We'll send up to 220 rapid requests and check for 429.
-      // If the server doesn't rate limit at this volume, we mark the test as skipped
-      // rather than failing — it may use a higher limit in test mode.
-      const results: number[] = [];
-      const batchSize = 20;
-      const maxBatches = 12;
-
-      let got429 = false;
-
-      for (let batch = 0; batch < maxBatches && !got429; batch++) {
-        const responses = await Promise.all(
-          Array.from({ length: batchSize }, () =>
-            get("/api/coins", API_KEY).then((r) => r.status).catch(() => 0),
-          ),
-        );
-        results.push(...responses);
-        got429 = responses.includes(429);
+    const statuses = [first.status];
+    let rateLimited: Response | undefined;
+    for (let i = 1; i <= limit; i++) {
+      const res = await get(LOCAL_ENDPOINT);
+      statuses.push(res.status);
+      if (res.status === 429) {
+        rateLimited = res;
+        break;
       }
-
-      if (!got429) {
-        // Rate limit may not have triggered if counter is shared, test mode uses
-        // higher limits, or requests were spread across the window. Still useful
-        // to verify no 500s occurred.
-        console.log(
-          `[rate-limit] Sent ${results.length} requests, no 429 received. ` +
-          `Statuses: ${[...new Set(results)].sort().join(", ")}`,
-        );
-      }
-
-      // Most critically: NO request should have caused a 500
-      const crashes = results.filter((s) => s === 500);
-      expect(crashes.length).toBe(0);
-    },
-  );
-
-  it("429 response includes Retry-After header", async () => {
-    // Send many requests quickly to try to trigger a 429
-    const responses: Response[] = [];
-
-    for (let i = 0; i < 250; i++) {
-      const res = await get("/api/coins", API_KEY);
-      responses.push(res);
-      if (res.status === 429) break;
     }
 
-    const rateLimited = responses.find((r) => r.status === 429);
+    // Exactly `limit` requests succeed, the next one is refused.
+    expect(statuses.slice(0, limit).every((s) => s === 200)).toBe(true);
+    expect(rateLimited).toBeDefined();
+    expect(statuses.length).toBe(limit + 1);
 
-    if (rateLimited) {
-      const retryAfter = rateLimited.headers.get("retry-after");
-      expect(retryAfter).toBeTruthy();
-      expect(Number(retryAfter)).toBeGreaterThan(0);
-    } else {
-      // Not enough requests to trigger rate limiting — skip this assertion
-      console.log("[rate-limit] Could not trigger 429 to verify Retry-After header");
-    }
+    const retryAfter = Number(rateLimited!.headers.get("retry-after"));
+    expect(retryAfter).toBeGreaterThan(0);
+    expect(retryAfter).toBeLessThanOrEqual(60);
+    const body = (await rateLimited!.json()) as { error: string; retryAfter: number };
+    expect(body.error).toBe("RATE_LIMIT_EXCEEDED");
+    expect(body.retryAfter).toBe(retryAfter);
   });
-});
 
-describe("Rate Limit per Endpoint", () => {
-  it("rate limits are independent per identity, not per endpoint", async () => {
-    // Hit different endpoints — rate limit should be per-client, not per-path
-    const endpoints = [
-      "/api/coins",
-      "/api/trending",
-      "/api/global",
-      "/api/defi/protocols",
-      "/api/news",
-    ];
+  it("tracks the limit per identity across endpoints", async () => {
+    // The anonymous identity was exhausted above: a different endpoint is
+    // still refused, because the counter belongs to the caller, not the path.
+    const anonOther = await get(OTHER_LOCAL_ENDPOINT);
+    expect(anonOther.status).toBe(429);
 
-    const results = await Promise.all(
-      endpoints.map((ep) => get(ep, API_KEY).then((r) => ({ ep, status: r.status }))),
-    );
-
-    // No crashes
-    for (const { status } of results) {
-      expect(status).not.toBe(500);
-    }
+    // A different identity (the API key) is unaffected on the same endpoint.
+    const keyed = await get(LOCAL_ENDPOINT, API_KEY);
+    expect(keyed.status).toBe(200);
+    expect(keyed.headers.get("x-ratelimit-tier")).toBe("pro");
   });
 });
 
 describe("Rate Limit Graceful Behavior", () => {
-  it("server remains stable under sustained load", { timeout: 30_000 }, async () => {
+  it("server remains stable under sustained load", { timeout: 45_000 }, async () => {
     // Send 50 concurrent requests — server should not crash
     const results = await Promise.all(
       Array.from({ length: 50 }, (_, i) =>
@@ -255,24 +204,16 @@ describe("Rate Limit Graceful Behavior", () => {
     const key1 = API_KEY;
     const key2 = `different-key-${Date.now()}`;
 
-    // Hit with key1
-    const res1 = await get("/api/coins", key1);
-    const remaining1 = res1.headers.get("x-ratelimit-remaining");
+    const res1 = await get(LOCAL_ENDPOINT, key1);
+    const res2 = await get(LOCAL_ENDPOINT, key2);
+    const res3 = await get(OTHER_LOCAL_ENDPOINT, key1);
 
-    // Hit with key2 (may get 401 if not valid, but that's fine)
-    const res2 = await get("/api/coins", key2);
-
-    // Key 1's counter should not have been affected by key 2
-    const res3 = await get("/api/trending", key1);
-    const remaining3 = res3.headers.get("x-ratelimit-remaining");
-
-    if (remaining1 && remaining3) {
-      // remaining3 should be close to remaining1 (only 1 request apart)
-      expect(Math.abs(Number(remaining3) - Number(remaining1))).toBeLessThanOrEqual(2);
-    }
-
-    // No crashes
-    expect(res1.status).not.toBe(500);
-    expect(res3.status).not.toBe(500);
+    expect(res1.status).toBe(200);
+    expect(res2.status).not.toBe(500);
+    expect(res3.status).toBe(200);
+    // Key 2's request did not touch key 1's counter: exactly one key 1 request apart.
+    expect(Number(res3.headers.get("x-ratelimit-remaining"))).toBe(
+      Number(res1.headers.get("x-ratelimit-remaining")) - 1,
+    );
   });
 });

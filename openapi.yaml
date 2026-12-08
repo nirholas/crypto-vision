@@ -88,7 +88,8 @@ paths:
                 properties:
                   status:
                     type: string
-                    example: ok
+                    enum: [healthy, degraded]
+                    example: healthy
                   uptime:
                     type: number
                     description: Server uptime in seconds
