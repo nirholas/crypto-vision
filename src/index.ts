@@ -829,7 +829,8 @@ app.get("/api/metrics/summary", async (c) => {
 // ─── WebSocket Routes ─────────────────────────────────────────
 
 const wsRoutes = createWsRoutes(upgradeWebSocket);
-app.route("/ws", wsRoutes);
+// ws.ts declares its full paths (/ws, /ws/prices, ...), so mount at the root.
+app.route("/", wsRoutes);
 
 // ─── 404 Fallback ────────────────────────────────────────────
 

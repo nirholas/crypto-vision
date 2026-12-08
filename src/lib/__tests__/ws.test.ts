@@ -142,6 +142,16 @@ describe("addClient()", () => {
     removeClient("bitcoin", entry);
   });
 
+  it("adds and removes a client on the alerts topic", () => {
+    const ws = createMockWs();
+    const before = wsStats().clients.alerts;
+    const entry = addClient("alerts", ws);
+    expect(wsStats().clients.alerts).toBe(before + 1);
+
+    removeClient("alerts", entry);
+    expect(wsStats().clients.alerts).toBe(before);
+  });
+
   it("accepts coin subscriptions for prices topic", () => {
     const ws = createMockWs();
     const entry = addClient("prices", ws, { coins: ["bitcoin", "ethereum"] });

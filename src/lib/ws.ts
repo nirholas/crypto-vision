@@ -118,6 +118,7 @@ const clients = new Map<Topic, Set<ClientEntry>>();
 clients.set("prices", new Set());
 clients.set("bitcoin", new Set());
 clients.set("trades", new Set());
+clients.set("alerts", new Set());
 
 export function addClient(
   topic: Topic,
@@ -870,7 +871,7 @@ export function wsStats(): {
       prices: clients.get("prices")!.size,
       bitcoin: clients.get("bitcoin")!.size,
       trades: clients.get("trades")!.size,
-      alerts: clients.get("alerts")?.size ?? 0,
+      alerts: clients.get("alerts")!.size,
     },
     channelClients: channelManager.getActiveConnections(),
     channelSubscriptions: channelManager.getSubscriptionCounts(),
