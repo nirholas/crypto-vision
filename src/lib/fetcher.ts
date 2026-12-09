@@ -225,9 +225,12 @@ export async function fetchJSON<T>(
           }
         }
         
-        const retryAfter = Number(res.headers.get("Retry-After") || "5");
-        logger.warn({ host, retryAfter }, "Rate limited — backing off");;
-        await sleep(retryAfter * 1000);
+        lastError = new FetchError("HTTP 429", 429, host);
+        if (attempt < retries) {
+          const retryAfter = Number(res.headers.get("Retry-After") || "5");
+          logger.warn({ host, retryAfter }, "Rate limited, backing off");
+          await sleep(retryAfter * 1000);
+        }
         continue;
       }
 
@@ -279,7 +282,7 @@ export async function fetchJSON<T>(
 
   logger.error({ host, error: lastError?.message }, "Fetch failed after retries");
   m.totalFailures++;
-  throw lastError;
+  throw lastError ?? new FetchError("Fetch failed after retries", 502, host);
 }
 
 /** Check if a given host's circuit breaker is currently open. */
