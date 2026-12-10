@@ -37,7 +37,6 @@ Request arrives
 Extract API key from:
   1. X-API-Key header
   2. Authorization: Bearer <key>
-  3. ?api_key= query parameter
      │
      ├── No key found → assign "public" tier (30 rpm)
      │
@@ -63,32 +62,20 @@ Apply rate limit based on tier
      └── Limit exceeded → 429 Too Many Requests
 ```
 
-**Security note:** Key comparison uses `crypto.timingSafeEqual` to prevent timing side-channel attacks that could leak key values byte-by-byte.
+**Note:** keys are looked up in an in-memory map (then Redis). The tier changes only the rate limit; it does not gate any route.
 
 ---
 
 ## Tiers
 
-| Tier | Rate Limit | Window | Key Required | Features |
-|---|---|---|---|---|
-| `public` | 30 requests | 60s | No | All read endpoints |
-| `basic` | 200 requests | 60s | Yes | All read endpoints + AI endpoints |
-| `pro` | 2,000 requests | 60s | Yes | All endpoints + priority queue |
-| `enterprise` | 10,000 requests | 60s | Yes | All endpoints + priority queue + dedicated support |
+| Tier | Rate Limit | Window | Key Required |
+|---|---|---|---|
+| `public` | 30 requests | 60s | No |
+| `basic` | 200 requests | 60s | Yes |
+| `pro` | 2,000 requests | 60s | Yes |
+| `enterprise` | 10,000 requests | 60s | Yes |
 
-### Feature Matrix
-
-| Feature | Public | Basic | Pro | Enterprise |
-|---|---|---|---|---|
-| Market data | Yes | Yes | Yes | Yes |
-| DeFi data | Yes | Yes | Yes | Yes |
-| Bitcoin data | Yes | Yes | Yes | Yes |
-| Search | Yes | Yes | Yes | Yes |
-| AI analysis | Limited | Yes | Yes | Yes |
-| RAG queries | No | Yes | Yes | Yes |
-| WebSocket | Yes | Yes | Yes | Yes |
-| Anomaly stream | Yes | Yes | Yes | Yes |
-| Key management | No | No | No | Admin only |
+The limits come from `TIER_LIMITS` in `src/lib/auth.ts`. Every route is available on every tier. Counting is per API key, or per client IP when no key is sent. AI routes additionally need a provider key configured on the server (see `docs/CONFIGURATION.md`).
 
 ---
 
@@ -117,11 +104,11 @@ Static keys are loaded into memory at startup and don't require Redis.
 
 ### Dynamic Keys
 
-Dynamic keys can be created at runtime via the admin API and are stored in Redis:
+Dynamic keys can be created at runtime via `POST /api/keys` and are stored in Redis:
 
 ```
 Redis key: cv:keys:{api_key}
-Value: { "tier": "basic", "createdAt": 1709568000000 }
+Value: { "key": "cv_basic_...", "tier": "basic", "createdAt": "2026-01-01T00:00:00.000Z" }
 ```
 
 **Advantages of dynamic keys:**
@@ -141,8 +128,8 @@ ADMIN_API_KEYS=sk_admin_xyz789,sk_admin_abc456
 ```
 
 Admin keys:
-- Have enterprise-tier rate limits (10,000 rpm)
-- Can access key management endpoints
+- Are registered with the `pro` tier (2,000 rpm) unless the same key also appears in `API_KEYS` with another tier
+- Can call `POST /api/keys`
 - Are checked separately from regular keys
 - Cannot be created dynamically (env var only)
 
@@ -150,39 +137,30 @@ Admin keys:
 
 ## Making Authenticated Requests
 
-### Header Authentication (Recommended)
+Send the key in a header. The server does not read keys from the query string.
 
 ```bash
 # X-API-Key header
 curl -H "X-API-Key: sk_prod_abc123" \
-  https://api.cryptocurrency.cv/api/market/prices
+  "http://localhost:8080/api/price?ids=bitcoin&vs_currencies=usd"
 
 # Authorization Bearer
 curl -H "Authorization: Bearer sk_prod_abc123" \
-  https://api.cryptocurrency.cv/api/market/prices
+  "http://localhost:8080/api/price?ids=bitcoin&vs_currencies=usd"
 ```
 
-### Query Parameter Authentication
-
-```bash
-# Query parameter (less secure — visible in logs)
-curl "https://api.cryptocurrency.cv/api/market/prices?api_key=sk_prod_abc123"
-```
-
-**Warning:** Query parameter authentication is supported for convenience but is less secure because the key appears in server access logs, browser history, and potentially CDN logs. Prefer header-based authentication.
+Replace `http://localhost:8080` with the origin of your own deployment. This repository does not host a public instance.
 
 ### JavaScript/TypeScript Client
 
 ```typescript
 const API_KEY = process.env.CRYPTO_VISION_API_KEY;
 
-async function fetchMarketData(): Promise<MarketData> {
-  const response = await fetch('https://api.cryptocurrency.cv/api/market/prices', {
-    headers: {
-      'X-API-Key': API_KEY,
-      'Accept': 'application/json',
-    },
-  });
+async function fetchPrices(): Promise<unknown> {
+  const response = await fetch(
+    'http://localhost:8080/api/price?ids=bitcoin&vs_currencies=usd',
+    { headers: { 'X-API-Key': API_KEY, Accept: 'application/json' } },
+  );
 
   if (response.status === 429) {
     const retryAfter = response.headers.get('Retry-After');
@@ -201,38 +179,23 @@ async function fetchMarketData(): Promise<MarketData> {
 
 ## Rate Limit Headers
 
-Every response includes rate limit information:
-
-### Successful Request (within limit)
+Rate-limited routes include these headers:
 
 ```
 HTTP/1.1 200 OK
 X-RateLimit-Limit: 200
 X-RateLimit-Remaining: 195
 X-RateLimit-Reset: 1709568060
+X-RateLimit-Tier: basic
 ```
 
-### Rate Limited Request
+When the limit is exceeded the server answers 429 with a `Retry-After` header and this body:
 
-```
-HTTP/1.1 429 Too Many Requests
-X-RateLimit-Limit: 30
-X-RateLimit-Remaining: 0
-X-RateLimit-Reset: 1709568060
-Retry-After: 45
-Content-Type: application/json
-
+```json
 {
-  "success": false,
-  "error": {
-    "code": "RATE_LIMIT_EXCEEDED",
-    "message": "Rate limit exceeded. Try again in 45 seconds.",
-    "details": {
-      "limit": 30,
-      "windowSeconds": 60,
-      "retryAfter": 45
-    }
-  }
+  "error": "RATE_LIMIT_EXCEEDED",
+  "message": "Too many requests. Limit: 30 per 60s (tier: public)",
+  "retryAfter": 45
 }
 ```
 
@@ -242,86 +205,49 @@ Content-Type: application/json
 |---|---|
 | `X-RateLimit-Limit` | Maximum requests allowed per window |
 | `X-RateLimit-Remaining` | Remaining requests in the current window |
-| `X-RateLimit-Reset` | Unix timestamp when the current window resets |
-| `Retry-After` | Seconds until the next window (only on 429) |
+| `X-RateLimit-Reset` | Unix timestamp (seconds) when the current window resets |
+| `X-RateLimit-Tier` | Tier the request was counted under |
+| `Retry-After` | Seconds until the window resets (only on 429) |
 
 ---
 
 ## Key Management API
 
-These endpoints require an admin API key.
+These endpoints are defined in `src/routes/keys.ts`.
 
-### Create a Key
+### Create a Key (admin only)
 
-**`POST /api/keys/create`**
+**`POST /api/keys`**. Requires a key listed in `ADMIN_API_KEYS`. The JSON body is optional: `{"tier": "basic" | "pro" | "enterprise"}` (default `basic`).
 
 ```bash
 curl -X POST \
   -H "X-API-Key: sk_admin_xyz789" \
   -H "Content-Type: application/json" \
   -d '{"tier": "pro"}' \
-  https://api.cryptocurrency.cv/api/keys/create
+  http://localhost:8080/api/keys
 ```
 
-**Response:**
+Response (201):
 
 ```json
 {
-  "success": true,
-  "data": {
-    "key": "cv_auto_a1b2c3d4e5f6g7h8",
-    "tier": "pro",
-    "createdAt": 1709568000000
-  }
+  "key": "cv_pro_<48 hex characters>",
+  "tier": "pro",
+  "rateLimit": 2000,
+  "createdAt": "2026-01-01T00:00:00.000Z",
+  "message": "Store this key securely - it cannot be retrieved again."
 }
 ```
 
-### Delete a Key
+### Check Usage for the Current Key
 
-**`DELETE /api/keys/:key`**
+**`GET /api/keys/usage`**. Returns the tier, limit and requests counted in the current 60 second window for the key that sent the request. Without a key it reports the `public` tier.
 
 ```bash
-curl -X DELETE \
-  -H "X-API-Key: sk_admin_xyz789" \
-  https://api.cryptocurrency.cv/api/keys/cv_auto_a1b2c3d4e5f6g7h8
+curl -H "X-API-Key: sk_prod_abc123" http://localhost:8080/api/keys/usage
 ```
 
-**Response:**
-
-```json
-{
-  "success": true,
-  "data": {
-    "deleted": true
-  }
-}
-```
-
-### List All Keys
-
-**`GET /api/keys`**
-
-```bash
-curl -H "X-API-Key: sk_admin_xyz789" \
-  https://api.cryptocurrency.cv/api/keys
-```
-
-**Response:**
-
-```json
-{
-  "success": true,
-  "data": {
-    "keys": [
-      { "key": "sk_prod_***123", "tier": "pro", "source": "env" },
-      { "key": "cv_auto_***f6g", "tier": "basic", "source": "redis", "createdAt": 1709568000000 }
-    ],
-    "total": 2
-  }
-}
-```
-
-**Note:** Key values are partially masked in the list response to prevent exposure.
+There are no endpoints to list or delete keys. Keys created through `POST /api/keys` are stored in Redis (`cv:keys:<key>`) when Redis is available, and in memory otherwise.
 
 ---
 
@@ -333,38 +259,22 @@ Returned when a request includes an API key that is not recognized:
 
 ```json
 {
-  "success": false,
-  "error": {
-    "code": "UNAUTHORIZED",
-    "message": "Invalid API key"
-  }
+  "error": "INVALID_API_KEY",
+  "message": "The provided API key is not valid."
 }
 ```
 
 ### 403 Forbidden
 
-Returned when attempting to access an admin endpoint with a non-admin key:
+Returned when a non-admin key calls an admin endpoint:
 
 ```json
 {
-  "success": false,
-  "error": {
-    "code": "FORBIDDEN",
-    "message": "Admin access required"
-  }
+  "error": "FORBIDDEN",
+  "message": "Admin access required."
 }
 ```
 
 ### 429 Too Many Requests
 
-Returned when the rate limit is exceeded (see headers above).
-
-```json
-{
-  "success": false,
-  "error": {
-    "code": "RATE_LIMIT_EXCEEDED",
-    "message": "Rate limit exceeded. Try again in 45 seconds."
-  }
-}
-```
+Returned when the rate limit is exceeded. See the body and headers above.

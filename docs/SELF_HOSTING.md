@@ -3,8 +3,8 @@
 ## Overview
 
 This guide covers how to run the full Crypto Vision stack on any infrastructure
-after GCP credits are exhausted. All artifacts — data, models, embeddings,
-configurations — have been exported and are fully portable.
+after GCP credits are exhausted. All artifacts - data, models, embeddings,
+configurations - have been exported and are fully portable.
 
 **Key principle**: every GCP service has an open-source or commodity equivalent.
 The migration cost is operational, not technical.
@@ -70,13 +70,13 @@ structure:
 
 | Category | Estimated Size | Format |
 |----------|---------------|--------|
-| BigQuery tables (22) | 50–200 GB | Parquet (Snappy) |
-| LoRA adapters (4–8 models) | 2–16 GB | safetensors |
-| Quantized models (GPTQ 4-bit) | 5–20 GB each | safetensors |
-| Training data | 1–5 GB | JSONL |
-| Embedding vectors | 10–50 GB | Parquet + JSONL |
+| BigQuery tables (22) | 50-200 GB | Parquet (Snappy) |
+| LoRA adapters (4-8 models) | 2-16 GB | safetensors |
+| Quantized models (GPTQ 4-bit) | 5-20 GB each | safetensors |
+| Training data | 1-5 GB | JSONL |
+| Embedding vectors | 10-50 GB | Parquet + JSONL |
 | Configs | < 10 MB | JSON |
-| **Total** | **100–500 GB** | — |
+| **Total** | **100-500 GB** | - |
 
 ---
 
@@ -91,7 +91,7 @@ structure:
 | Pub/Sub | Redis Streams / BullMQ | Upstash |
 | Memorystore (Redis) | Redis 7 (docker) | Upstash / Redis Cloud |
 | Cloud Run | Docker Compose / k3s | Fly.io / Railway |
-| Cloud Scheduler | node-cron / system crontab | — |
+| Cloud Scheduler | node-cron / system crontab | - |
 | Cloud Logging | Pino → stdout / Loki | Datadog / Grafana Cloud |
 | Secret Manager | .env files / Doppler | Infisical / 1Password |
 
@@ -104,7 +104,7 @@ Parquet is columnar, compact, and universally supported.
 
 ### Option 1: DuckDB (Recommended for Dev / Small Deployments)
 
-DuckDB is an in-process analytical database — zero infrastructure, reads Parquet
+DuckDB is an in-process analytical database - zero infrastructure, reads Parquet
 natively, and runs complex queries in milliseconds on reasonable data sizes.
 
 ```bash
@@ -190,7 +190,7 @@ AS SELECT * FROM file('exports/bigquery/market_snapshots/*.parquet', Parquet);
 LoRA adapters are exported as standard safetensors/PyTorch format, compatible
 with any Hugging Face-compatible inference runtime.
 
-**vLLM (Recommended — OpenAI-compatible API):**
+**vLLM (Recommended - OpenAI-compatible API):**
 
 ```bash
 pip install vllm
@@ -247,7 +247,7 @@ python -m vllm.entrypoints.openai.api_server \
 | Vast.ai | A100 80GB | $1.10/hr | $2.20/hr (2×) | Spot pricing |
 | Lambda Labs | A100 80GB | $1.25/hr | $2.50/hr (2×) | Reserved instances |
 | Self-hosted | RTX 4090 24GB | $0/hr | N/A (70B doesn't fit) | $1,600 one-time |
-| Together.ai | — | $0.20/M tokens | $0.90/M tokens | Managed API |
+| Together.ai | - | $0.20/M tokens | $0.90/M tokens | Managed API |
 | Groq | LPU | $0.05/M tokens | $0.59/M tokens | Fastest inference |
 
 ---
@@ -441,7 +441,7 @@ services:
       timeout: 5s
       retries: 3
 
-  # GPU inference (optional — requires NVIDIA GPU + nvidia-docker2)
+  # GPU inference (optional - requires NVIDIA GPU + nvidia-docker2)
   vllm:
     image: vllm/vllm-openai:latest
     runtime: nvidia
@@ -568,7 +568,7 @@ curl http://localhost:3000/health
 API_BASE_URL=http://localhost:3000 npx vitest run --config vitest.e2e.config.ts
 
 # 3. Update DNS (e.g., Cloudflare)
-#    cryptocurrency.cv → new server IP
+#    <your-domain> -> new server IP
 
 # 4. Decommission GCP (after 48h parallel running)
 ```
@@ -645,7 +645,7 @@ crontab -e
 ## FAQ
 
 **Q: Can I export Gemini fine-tuned model weights?**
-A: Gemini models trained via Vertex AI cannot have weights exported — they run
+A: Gemini models trained via Vertex AI cannot have weights exported - they run
 only on Google infrastructure. However, the training data is fully exported, so
 you can re-fine-tune the same dataset on an open-source base model (Llama 3.1,
 Mistral, Qwen) using Axolotl or similar tools. The LoRA adapters trained on
@@ -657,9 +657,9 @@ included in the model weights export path under `training-data/`.
 
 **Q: How long will the exports take?**
 A: Depends on data volume. Estimate:
-- BigQuery (200 GB): 30–60 minutes
-- Model weights (50 GB): 15–30 minutes
-- Total: 1–2 hours
+- BigQuery (200 GB): 30-60 minutes
+- Model weights (50 GB): 15-30 minutes
+- Total: 1-2 hours
 
 **Q: What's the egress cost?**
 A: GCS egress is $0.12/GB. For 500 GB total: ~$60. Well within the $5K budget.

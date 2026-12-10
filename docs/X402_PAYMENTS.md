@@ -1,10 +1,12 @@
 # x402 Payments
 
 > HTTP 402 micropayment system for pay-per-request API access.
+>
+> Scope: this is implemented in the Next.js dashboard app (`apps/dashboard`). The root Hono API in `src/` has no x402 middleware.
 
 ## Overview
 
-Crypto Vision implements [x402](https://www.x402.org/) — Coinbase's HTTP 402 payment protocol — to enable agents and users to pay for premium API endpoints with USDC stablecoin. Instead of traditional API key subscriptions, clients pay per request using on-chain micropayments.
+Crypto Vision implements [x402](https://www.x402.org/) - Coinbase's HTTP 402 payment protocol - to enable agents and users to pay for premium API endpoints with USDC stablecoin. Instead of traditional API key subscriptions, clients pay per request using on-chain micropayments.
 
 This enables a new paradigm: **give your agent a wallet with USDC, and it can autonomously purchase premium intelligence data**.
 
@@ -28,10 +30,10 @@ The x402 protocol adds a payment layer to standard HTTP:
 
 1. **Client requests a premium endpoint** (no payment attached)
 2. **Server returns HTTP 402** with payment requirements in the `X-PAYMENT-REQUIRED` header (base64-encoded JSON)
-3. **Client parses requirements** — learns the price, payment address, network, and asset
-4. **Client signs an EIP-3009 `transferWithAuthorization`** — USDC gasless transfer authorization
+3. **Client parses requirements** - learns the price, payment address, network, and asset
+4. **Client signs an EIP-3009 `transferWithAuthorization`** - USDC gasless transfer authorization
 5. **Client retries with `X-PAYMENT` header** containing the signed payment proof (base64-encoded)
-6. **Server forwards to facilitator** — the facilitator validates the signature and settles on-chain
+6. **Server forwards to facilitator** - the facilitator validates the signature and settles on-chain
 7. **Server returns data** with `X-Payment-Response` header containing the settlement transaction hash
 
 ### Payment Requirements Format
@@ -83,7 +85,7 @@ The x402 protocol adds a payment layer to standard HTTP:
 | File | Purpose |
 |------|---------|
 | `apps/dashboard/src/lib/x402/config.ts` | Network configs, facilitators, USDC addresses, payment address |
-| `apps/dashboard/src/lib/x402/pricing.ts` | Endpoint pricing ($0.001–$0.01), tier definitions, endpoint metadata |
+| `apps/dashboard/src/lib/x402/pricing.ts` | Endpoint pricing ($0.001-$0.01), tier definitions, endpoint metadata |
 | `apps/dashboard/src/lib/x402/middleware.ts` | Hybrid auth middleware (API key → access pass → x402) |
 | `apps/dashboard/src/lib/x402/server.ts` | x402 resource server setup, facilitator client |
 | `apps/dashboard/src/lib/x402/routes.ts` | Route generation from pricing config |
@@ -92,7 +94,7 @@ The x402 protocol adds a payment layer to standard HTTP:
 
 | File | Purpose |
 |------|---------|
-| `packages/pump-agent-swarm/src/analytics/x402-client.ts` | Production x402 client with full payment loop |
+| `apps/dashboard/src/lib/x402-client.ts` | x402 client helper for the dashboard's premium routes |
 
 ### SDK Packages
 
@@ -109,7 +111,7 @@ Premium endpoints are priced per request in USDC:
 | Tier | Price | Endpoints |
 |------|-------|-----------|
 | Basic | $0.001 | Market data, coin listings |
-| Standard | $0.002–$0.003 | Sentiment, DeFi protocols |
+| Standard | $0.002-$0.003 | Sentiment, DeFi protocols |
 | Premium | $0.005 | AI analysis, whale tracking |
 | Enterprise | $0.01 | Custom research, bulk data |
 
@@ -139,47 +141,20 @@ Facilitators are third-party services that validate payment signatures and settl
 
 ## Using the x402 Client
 
-### For Agents (TypeScript)
-
-```typescript
-import { AnalyticsClient } from '@nirholas/pump-agent-swarm';
-
-const client = new AnalyticsClient({
-  baseUrl: 'https://cryptocurrency.cv',
-  privateKey: process.env.WALLET_PRIVATE_KEY!,
-  network: 'eip155:84532',
-  maxPaymentPerRequest: 0.10,  // $0.10 max per request
-  maxTotalBudget: 10.0,        // $10.00 total session budget
-});
-
-// Automatic 402 → sign → pay → data flow
-const analytics = await client.getTokenAnalytics('SOL');    // $0.02
-const signals = await client.getTradingSignals();           // $0.03
-const curve = await client.getBondingCurveState(mintAddr);  // $0.005
-const launches = await client.getNewLaunches();             // $0.01
-
-// Listen to payment events
-client.on('payment', ({ amount, txHash, endpoint }) => {
-  console.log(`Paid $${amount} for ${endpoint} → ${txHash}`);
-});
-
-client.on('budgetWarning', ({ spent, budget }) => {
-  console.log(`Budget warning: ${spent}/${budget} spent`);
-});
-```
-
-### For HTTP Clients (Any Language)
+The paid routes live in the Next.js dashboard app (`apps/dashboard/src/app/api/premium/`), not in the root Hono API. A client flow against a running dashboard:
 
 ```bash
-# Step 1: Hit the endpoint (no payment)
-curl -i https://cryptocurrency.cv/api/premium/market/coins
-# → HTTP 402 with X-PAYMENT-REQUIRED header
+# Step 1: hit the endpoint without payment
+curl -i http://localhost:3000/api/premium/market/coins
+# HTTP 402 with the payment requirements
 
-# Step 2: Parse requirements, sign payment, retry
+# Step 2: sign the payment with your wallet and retry with the proof
 curl -H "X-PAYMENT: <base64-payment-proof>" \
-     https://cryptocurrency.cv/api/premium/market/coins
-# → HTTP 200 with data + X-Payment-Response header
+     http://localhost:3000/api/premium/market/coins
+# HTTP 200 with data and an X-Payment-Response header
 ```
+
+Replace `http://localhost:3000` with the origin where you run the dashboard. A TypeScript helper for the client side is in `apps/dashboard/src/lib/x402-client.ts`.
 
 ## Demo
 
@@ -199,15 +174,15 @@ The agent demo shows a cinematic flow: wallet check → mission received → rou
 
 The middleware supports three auth methods, checked in order:
 
-1. **API key** — traditional `X-API-Key` header (for subscription users)
-2. **Access pass** — pre-purchased access tokens
-3. **x402 payment** — pay-per-request with USDC (for agents)
+1. **API key** - traditional `X-API-Key` header (for subscription users)
+2. **Access pass** - pre-purchased access tokens
+3. **x402 payment** - pay-per-request with USDC (for agents)
 
 If none succeed, the endpoint returns HTTP 402 with payment requirements.
 
 ## EIP-3009: TransferWithAuthorization
 
-x402 uses EIP-3009 for gasless USDC transfers. The agent signs a typed data message (EIP-712) authorizing the facilitator to transfer USDC on its behalf — no gas needed from the agent's wallet.
+x402 uses EIP-3009 for gasless USDC transfers. The agent signs a typed data message (EIP-712) authorizing the facilitator to transfer USDC on its behalf - no gas needed from the agent's wallet.
 
 EIP-712 domain:
 ```
@@ -219,4 +194,4 @@ EIP-712 domain:
 }
 ```
 
-This means agents only need USDC in their wallet — no native chain token for gas.
+This means agents only need USDC in their wallet - no native chain token for gas.

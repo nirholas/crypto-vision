@@ -7,7 +7,7 @@
 | Method | Complexity | Monthly Cost | Best For |
 |---|---|---|---|
 | Docker Compose | Low | ~$43 (Hetzner) | Development, small deployments |
-| Kubernetes | Medium | ~$50–150 | Production self-hosted |
+| Kubernetes | Medium | ~$50-150 | Production self-hosted |
 | GCP Cloud Run | Low | ~$305 | Production managed |
 | Bare metal | High | Varies | Maximum control |
 
@@ -28,7 +28,7 @@ docker compose up -d
 | `api` | Dockerfile (build) | 8080 | Hono API server (2G RAM, 4 CPU) |
 | `redis` | redis:7-alpine | 6379 | Cache (256MB, allkeys-lru) |
 | `postgres` | postgres:16-alpine | 5432 | Bot database (user: cryptovision, db: cryptovision) |
-| `scheduler` | alpine (cron) | — | Periodic data refresh |
+| `scheduler` | alpine (cron) | - | Periodic data refresh |
 
 **Scheduler jobs:**
 - Coins: every 2 min
@@ -46,7 +46,7 @@ docker compose -f docker-compose.ingest.yml up -d
 
 | Service | Frequency | Description |
 |---|---|---|
-| `pubsub-emulator` | — | GCP Pub/Sub emulator (port 8085) |
+| `pubsub-emulator` | - | GCP Pub/Sub emulator (port 8085) |
 | `worker-market` | 2 min | Market data ingestion |
 | `worker-defi` | 5 min | DeFi protocol data |
 | `worker-news` | 5 min | News aggregation |
@@ -168,7 +168,7 @@ terraform apply
 | `redis.tf` | Memorystore Redis (STANDARD_HA, 5GB) |
 | `secrets.tf` | Secret Manager secrets |
 | `iam.tf` | Service accounts and IAM bindings |
-| `cloud_run.tf` | Cloud Run service (2Gi, 4 CPU, 2–500 instances) |
+| `cloud_run.tf` | Cloud Run service (2Gi, 4 CPU, 2-500 instances) |
 | `scheduler.tf` | Cloud Scheduler (37 cron jobs) |
 | `monitoring.tf` | Uptime checks and alert policies |
 | `bigquery.tf` | Dataset + 18 tables + 10 materialized views |
@@ -182,10 +182,10 @@ terraform apply
 
 | Variable | Default | Description |
 |---|---|---|
-| `project_id` | — | GCP project ID (required) |
+| `project_id` | - | GCP project ID (required) |
 | `region` | `us-central1` | Deployment region |
 | `service_name` | `crypto-vision` | Cloud Run service name |
-| `domain` | `cryptocurrency.cv` | Custom domain |
+| `domain` | `cryptocurrency.cv` | Custom domain. Override it with a domain you control; the default is the owner's |
 | `redis_tier` | `STANDARD_HA` | Redis tier |
 | `redis_memory_size_gb` | `5` | Redis memory |
 | `cloud_run_memory` | `2Gi` | Container memory |
@@ -261,7 +261,7 @@ Plus: `backfill-historical` job (on-demand).
 | `realtime-coincap-prices` | CoinCap WebSocket |
 | `realtime-mempool-blocks` | mempool.space WebSocket |
 
-### Tier 2: Frequent (1–2 min)
+### Tier 2: Frequent (1-2 min)
 
 | Topic | Data |
 |---|---|
@@ -271,7 +271,7 @@ Plus: `backfill-historical` job (on-demand).
 | `frequent-fear-greed` | Fear & Greed Index |
 | `frequent-market-snapshots` | Full market snapshots |
 
-### Tier 3: Standard (5–10 min)
+### Tier 3: Standard (5-10 min)
 
 | Topic | Data |
 |---|---|
@@ -280,7 +280,7 @@ Plus: `backfill-historical` job (on-demand).
 | `standard-news` | News articles |
 | `standard-derivatives` | Derivatives data |
 
-### Tier 4: Hourly (30–60 min)
+### Tier 4: Hourly (30-60 min)
 
 | Topic | Data |
 |---|---|
@@ -368,14 +368,14 @@ The Terraform scheduler module creates 37 jobs that hit API endpoints on a sched
 
 | Category | Jobs | Frequency |
 |---|---|---|
-| Market data | coins, price, trending, global, categories, fear-greed, exchanges | 2–15 min |
-| DeFi | protocols, chains, yields, stablecoins, dex-volumes, fees, bridges, raises | 5–60 min |
-| News | articles, search, bitcoin, defi, breaking | 3–5 min |
-| On-chain | gas, bitcoin-fees, bitcoin-stats | 2–5 min |
-| DEX | trending, pools | 2–5 min |
-| Derivatives | funding, oi, liquidations | 5–10 min |
-| Others | l2, governance, depin, macro, nft, whales, staking, solana, etf | 10–60 min |
-| AI | digest, signals (cache warm) | 10–15 min |
+| Market data | coins, price, trending, global, categories, fear-greed, exchanges | 2-15 min |
+| DeFi | protocols, chains, yields, stablecoins, dex-volumes, fees, bridges, raises | 5-60 min |
+| News | articles, search, bitcoin, defi, breaking | 3-5 min |
+| On-chain | gas, bitcoin-fees, bitcoin-stats | 2-5 min |
+| DEX | trending, pools | 2-5 min |
+| Derivatives | funding, oi, liquidations | 5-10 min |
+| Others | l2, governance, depin, macro, nft, whales, staking, solana, etf | 10-60 min |
+| AI | digest, signals (cache warm) | 10-15 min |
 
 ---
 

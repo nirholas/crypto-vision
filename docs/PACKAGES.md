@@ -1,10 +1,10 @@
 # Packages
 
-> Standalone packages in the `crypto-vision` monorepo — independently publishable to npm.
+> Packages in the `crypto-vision` monorepo. Each has its own `package.json`; check the `private` field and the npm registry before assuming one is published.
 
 ## Overview
 
-The `packages/` directory contains 8 standalone packages. Each has its own `package.json`, `tsconfig.json`, build pipeline, and tests. Packages are **not** tightly coupled to the root API — they can be published and used independently.
+The `packages/` directory contains 7 packages. Each has its own `package.json`. The packages are not coupled to the root API and are built and used independently. `binance-mcp`, `bnbchain-mcp`, `sweep` and `ucai` are vendored copies of separate projects, so their versions and licenses follow those projects.
 
 | Package | npm Name | Purpose | Stack |
 |---------|----------|---------|-------|
@@ -12,8 +12,7 @@ The `packages/` directory contains 8 standalone packages. Each has its own `pack
 | [binance-mcp](#binance-mcp) | `@nirholas/binance-mcp-server` | Binance MCP server (478+ tools) | MCP SDK, Binance SDKs |
 | [bnbchain-mcp](#bnbchain-mcp) | `@nirholas/bnbchain-mcp` | BNB Chain MCP server (384 tools) | MCP SDK, viem |
 | [market-data](#market-data) | `@nirholas/crypto-market-data` | Standalone market data library | Zero deps, native fetch |
-| [mcp-server](#mcp-server) | `@crypto-vision/mcp-server` | Crypto Vision MCP server | MCP SDK, Solana web3 |
-| [pump-agent-swarm](#pump-agent-swarm) | `@nirholas/pump-agent-swarm` | Pump.fun multi-agent swarm | Solana, pump-sdk |
+| [mcp-server](#mcp-server) | `@crypto-vision/mcp-server` (private) | Universal Crypto MCP server | MCP SDK, Solana web3 |
 | [sweep](#sweep) | `sweep` | Multi-chain dust sweeper | ethers, viem, BullMQ |
 | [ucai](#ucai) | `abi-to-mcp` (Python) | Universal Contract AI Interface | Python, web3.py |
 
@@ -216,11 +215,11 @@ npm test
 **Package:** `@crypto-vision/mcp-server` (private)
 **Location:** `packages/mcp-server/`
 
-MCP server that exposes the full Crypto Vision API as tools for AI assistants (Claude, ChatGPT, etc.).
+A standalone "Universal Crypto MCP Server". It is private, is not published to npm, and does not wrap this repository's REST API. Write operations use a `PRIVATE_KEY` environment variable, so read its modules before you run it.
 
 ### Features
 
-- **All Crypto Vision endpoints as MCP tools** — market data, DeFi, news, on-chain, AI
+- **Tool modules** for market data, DeFi, news, DEX analytics, governance and more (`modules/`)
 - **Multi-transport** — STDIO, HTTP, SSE
 - **Solana integration** — on-chain operations via `@solana/web3.js`
 - **x402 payment support** — premium tools gated by micropayments
@@ -229,7 +228,7 @@ MCP server that exposes the full Crypto Vision API as tools for AI assistants (C
 ### Structure
 
 ```
-src/
+packages/mcp-server/
 ├── server/
 │   ├── base.ts         # Base MCP server
 │   ├── http.ts         # HTTP transport
@@ -238,89 +237,11 @@ src/
 ├── cli/                # CLI interface
 ├── evm/                # EVM chain tools
 ├── hosting/            # Hosting configs
-├── modules/            # Tool modules by domain
+├── modules/            # Tool modules by domain (24)
 ├── types/              # Type definitions
 ├── utils/              # Utilities
 ├── vendors/            # Vendor integrations
 └── x402/               # x402 payment integration
-```
-
----
-
-## pump-agent-swarm
-
-**Package:** `@nirholas/pump-agent-swarm`
-**Location:** `packages/pump-agent-swarm/`
-
-Multi-agent system for Pump.fun token lifecycle management. Creator agents mint tokens on bonding curves, trader agents trade with organic strategies, and the x402 analytics layer provides premium intelligence.
-
-### Features
-
-- **Creator agents** — mint tokens on Pump.fun bonding curves
-- **Trader agents** — execute organic trading strategies (DCA, momentum, social signals)
-- **Swarm coordination** — multi-agent orchestration with role assignment
-- **Bundle launches** — coordinated multi-wallet token launches
-- **DEX screener integration** — real-time DEX pair monitoring
-- **Telegram bot** — notifications and control interface
-- **x402 analytics** — premium analytics endpoints with micropayments
-- **CLI** — command-line interface for swarm management
-
-### Structure
-
-```
-src/
-├── agents/             # Agent implementations
-│   ├── creator/        # Token creator agents
-│   └── trader/         # Trading agents
-├── trading/            # Trading strategies
-├── bundle/             # Bundle launch coordination
-├── intelligence/       # Market intelligence (11 modules)
-├── coordination/       # Swarm coordination
-├── dashboard/          # Web dashboard
-├── demo/               # Demo scripts
-├── api/                # REST API
-├── infra/              # Infrastructure helpers (event bus, logger)
-├── telegram/           # Telegram bot
-├── x402/               # x402 payment layer
-└── analytics/
-    └── x402-client.ts  # Production x402 client (336 lines)
-```
-
-### Intelligence Modules
-
-The `intelligence/` directory contains 11 modules for market analysis and decision-making:
-
-| Module | Description |
-|---|---|
-| **alpha-scanner.ts** | Continuous Pump.fun opportunity scanner with 5 strategies: Early Entry (<10 min, <$10k mcap), Graduation Play (>70% toward Raydium), Narrative Match (trending keywords), Volume Surge (3x+ avg), Revival (renewed interest on dormant tokens). Emits `alpha:opportunity-found` events with TTL-based expiry and deduplication. |
-| **token-evaluator.ts** | Evaluates individual tokens across 6 criteria (market cap, liquidity, holder distribution, creator history, social signals, technical indicators). Produces a composite score (0-100) with weighted scoring and risk classification. |
-| **strategy-brain.ts** | Central decision-making engine that combines signals from all intelligence modules to generate trading decisions. Maintains portfolio state and position sizing rules. |
-| **sentiment-analyzer.ts** | Analyzes token/market sentiment from Pump.fun comments, social metrics, and engagement patterns. Produces sentiment scores with confidence levels. |
-| **signal-generator.ts** | Generates buy/sell/hold signals from multiple data sources. Combines alpha scanner opportunities with token evaluations and sentiment data. |
-| **trend-detector.ts** | Detects momentum trends using moving averages, volume patterns, and price action analysis. Identifies trend reversals and continuation patterns. |
-| **narrative-generator.ts** | Identifies and tracks trending narratives across the Pump.fun ecosystem. Maps tokens to narrative categories (AI, meme, political, tech, gaming, DePIN, RWA). |
-| **portfolio-optimizer.ts** | Optimizes portfolio allocation across active positions using risk-adjusted returns. Implements position sizing, rebalancing triggers, and correlation analysis. |
-| **risk-manager.ts** | Risk management system with stop-loss tracking, maximum drawdown limits, exposure caps, and position-level risk scoring. |
-| **market-regime.ts** | Classifies current market conditions (bull/bear/sideways/volatile) to adjust strategy parameters. |
-| **index.ts** | Barrel export for all intelligence modules. |
-
-### x402 Client
-
-The package includes a production-grade x402 client (`src/analytics/x402-client.ts`) that implements the full HTTP 402 payment flow:
-
-```typescript
-import { AnalyticsClient } from '@nirholas/pump-agent-swarm';
-
-const client = new AnalyticsClient({
-  baseUrl: 'https://cryptocurrency.cv',
-  privateKey: process.env.WALLET_PRIVATE_KEY,
-  maxPaymentPerRequest: 0.10, // $0.10 max per request
-  maxTotalBudget: 10.0,       // $10 total budget
-});
-
-const analysis = await client.getTokenAnalytics('SOL');  // $0.02
-const curve = await client.getBondingCurveState(mintAddress); // $0.005
-const signals = await client.getTradingSignals(); // $0.03
 ```
 
 ---

@@ -83,8 +83,8 @@ Client Request
 
 In production, all traffic must use HTTPS. This is enforced at the infrastructure level:
 
-- **Cloud Run / GKE** — TLS termination at the load balancer
-- **Self-hosted** — TLS via reverse proxy (Nginx, Caddy, Traefik)
+- **Cloud Run / GKE** - TLS termination at the load balancer
+- **Self-hosted** - TLS via reverse proxy (Nginx, Caddy, Traefik)
 
 ### HSTS (Strict-Transport-Security)
 
@@ -104,10 +104,10 @@ See [API Authentication](API_AUTHENTICATION.md) for the full guide.
 
 **Key security properties:**
 
-- **Timing-safe comparison** — API keys are compared using constant-time comparison (`crypto.timingSafeEqual`) to prevent timing side-channel attacks
-- **Key hashing** — Keys stored in Redis can be configured to store only hashes, preventing exposure if Redis is compromised
-- **Tier isolation** — Each API key is assigned a tier that determines rate limits and feature access
-- **Admin separation** — Admin keys are stored in a separate environment variable (`ADMIN_API_KEYS`) and are never mixed with regular keys
+- **Timing-safe comparison** - API keys are compared using constant-time comparison (`crypto.timingSafeEqual`) to prevent timing side-channel attacks
+- **Key hashing** - Keys stored in Redis can be configured to store only hashes, preventing exposure if Redis is compromised
+- **Tier isolation** - Each API key is assigned a tier that determines rate limits and feature access
+- **Admin separation** - Admin keys are stored in a separate environment variable (`ADMIN_API_KEYS`) and are never mixed with regular keys
 
 ---
 
@@ -117,8 +117,8 @@ See [API Authentication](API_AUTHENTICATION.md) for the full guide.
 
 Sliding-window rate limiting with dual backend:
 
-1. **Redis** (distributed) — Uses an atomic Lua script for `INCR` → `PEXPIRE` in a single round trip, preventing race conditions
-2. **In-memory** (fallback) — `Map<key, {count, windowStart}>` with periodic cleanup when Redis is unavailable
+1. **Redis** (distributed) - Uses an atomic Lua script for `INCR` → `PEXPIRE` in a single round trip, preventing race conditions
+2. **In-memory** (fallback) - `Map<key, {count, windowStart}>` with periodic cleanup when Redis is unavailable
 
 ### Limits by Tier
 
@@ -149,9 +149,9 @@ Retry-After: 45
 
 Rate limiting alone doesn't prevent DDoS attacks. In production, use additional layers:
 
-1. **Cloud Armor / Cloudflare** — Edge-level DDoS protection
-2. **IP-based rate limiting** — Applied before API key check
-3. **Body size limit** — 256KB prevents memory exhaustion from large payloads
+1. **Cloud Armor / Cloudflare** - Edge-level DDoS protection
+2. **IP-based rate limiting** - Applied before API key check
+3. **Body size limit** - 256KB prevents memory exhaustion from large payloads
 
 ---
 
@@ -270,7 +270,7 @@ The `secureHeaders()` middleware sets the following headers on all responses:
 
 ```bash
 # Production CORS configuration
-CORS_ORIGINS=https://cryptocurrency.cv,https://dashboard.cryptocurrency.cv,https://www.cryptocurrency.cv
+CORS_ORIGINS=https://app.example.com,https://dashboard.example.com
 ```
 
 The CORS middleware validates:
@@ -284,7 +284,7 @@ The CORS middleware validates:
 
 ### Environment Variables
 
-All secrets are loaded from environment variables — **never** hardcoded:
+All secrets are loaded from environment variables - **never** hardcoded:
 
 | Secret | Env Var | Required |
 |---|---|---|
@@ -297,11 +297,11 @@ All secrets are loaded from environment variables — **never** hardcoded:
 
 ### Best Practices
 
-1. **Never log secrets** — All logging sanitizes API keys, passwords, and tokens before output
-2. **Minimal scope** — Each API key has only the permissions it needs (tier-based)
-3. **Rotation** — Dynamic keys can be rotated at runtime via the admin API without restarts
-4. **No .env in production** — Use actual environment variables (K8s secrets, Cloud Run secrets)
-5. **Zod validation** — `env.ts` validates all required environment variables at startup, failing fast with clear error messages if any are missing
+1. **Never log secrets** - All logging sanitizes API keys, passwords, and tokens before output
+2. **Minimal scope** - Each API key has only the permissions it needs (tier-based)
+3. **Rotation** - Dynamic keys can be rotated at runtime via the admin API without restarts
+4. **No .env in production** - Use actual environment variables (K8s secrets, Cloud Run secrets)
+5. **Zod validation** - `env.ts` validates all required environment variables at startup, failing fast with clear error messages if any are missing
 
 ---
 
@@ -309,9 +309,9 @@ All secrets are loaded from environment variables — **never** hardcoded:
 
 ### Automated Scanning
 
-- **npm audit** — Run regularly to check for known vulnerabilities
-- **Dependabot** — Configured for automatic dependency update PRs
-- **Lock file** — `package-lock.json` pinned to prevent supply chain attacks
+- **npm audit** - Run regularly to check for known vulnerabilities
+- **Dependabot** - Configured for automatic dependency update PRs
+- **Lock file** - `package-lock.json` pinned to prevent supply chain attacks
 
 ### Minimal Dependencies
 
@@ -327,16 +327,16 @@ The project uses minimal runtime dependencies, preferring built-in Node.js APIs 
 
 ### Container Security
 
-- **Non-root user** — Dockerfile runs the application as a non-root user
-- **Minimal base image** — Uses `node:22-slim` to reduce attack surface
-- **No secrets in images** — All secrets are injected at runtime via environment variables
-- **Read-only filesystem** — Container filesystem is read-only in production (K8s `readOnlyRootFilesystem: true`)
+- **Non-root user** - Dockerfile runs the application as a non-root user
+- **Minimal base image** - Uses `node:22-slim` to reduce attack surface
+- **No secrets in images** - All secrets are injected at runtime via environment variables
+- **Read-only filesystem** - Container filesystem is read-only in production (K8s `readOnlyRootFilesystem: true`)
 
 ### Network Security
 
-- **Internal-only ports** — Only port 8080 is exposed to the load balancer
-- **No direct database access** — All database connections go through internal cluster networking
-- **Egress restrictions** — Outbound traffic limited to known upstream APIs
+- **Internal-only ports** - Only port 8080 is exposed to the load balancer
+- **No direct database access** - All database connections go through internal cluster networking
+- **Egress restrictions** - Outbound traffic limited to known upstream APIs
 
 ### Kubernetes Security
 

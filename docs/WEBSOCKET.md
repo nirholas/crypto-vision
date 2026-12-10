@@ -1,6 +1,6 @@
 # WebSocket Real-Time Feeds
 
-> Real-time streaming data via WebSocket connections — prices, Bitcoin network events, DEX trades, and anomaly alerts.
+> Real-time streaming data via WebSocket connections - prices, Bitcoin network events, DEX trades, and anomaly alerts.
 
 ---
 
@@ -25,7 +25,7 @@
 
 ## Overview
 
-Crypto Vision provides four WebSocket topics for real-time data streaming:
+Crypto Vision provides four per-topic WebSocket endpoints. A fifth endpoint, `/ws`, is a unified socket with channel subscriptions (prices, trades, news, alerts, gas), and `GET /ws/status` is a plain HTTP route that returns connection statistics.
 
 | Topic | Endpoint | Upstream Source | Description |
 |---|---|---|---|
@@ -44,7 +44,7 @@ Crypto Vision provides four WebSocket topics for real-time data streaming:
 
 ```
 ws://localhost:8080/ws/{topic}
-wss://cryptocurrency.cv/ws/{topic}
+wss://<your-domain>/ws/{topic}
 ```
 
 ### Example Connection
@@ -281,7 +281,7 @@ CoinCap WS ──→ pendingPrices Map ──→ flush timer (200ms) ──→ b
                └───────────────────────────────────────────────┘
 ```
 
-1. Incoming price ticks update a `Map<coin, latestPrice>` — only the most recent price is kept
+1. Incoming price ticks update a `Map<coin, latestPrice>` - only the most recent price is kept
 2. Every 200ms, the map is drained and all accumulated prices are broadcast as a single batch
 3. Clients receive at most 5 updates per second, each containing the latest prices for all coins that changed
 
@@ -390,7 +390,7 @@ function useCryptoPrices() {
 | Parameter | Location | Default | Description |
 |---|---|---|---|
 | Throttle frequency | `ws.ts` | 5 Hz | Price update throttle |
-| Redis URL | `REDIS_URL` env var | — | Required for multi-instance fan-out |
+| Redis URL | `REDIS_URL` env var | - | Required for multi-instance fan-out |
 | Reconnect max delay | `ws.ts` | 16s | Max backoff for upstream reconnection |
 
 ### Monitoring

@@ -224,7 +224,7 @@ kubectl get svc -n crypto-vision
 |----------|----------|-------------|
 | `deployment.yaml` | Deployment | API server (2 replicas, 2Gi/4CPU) |
 | `service.yaml` | Service | ClusterIP service on port 8080 |
-| `hpa.yaml` | HPA | Auto-scale 2–50 pods on CPU/memory |
+| `hpa.yaml` | HPA | Auto-scale 2-50 pods on CPU/memory |
 | `redis.yaml` | StatefulSet | Redis 7 with persistent volume |
 | `cronjobs.yaml` | CronJob | 7 scheduled data refresh jobs |
 | `network-policies.yaml` | NetworkPolicy | Pod-to-pod traffic rules |
@@ -294,7 +294,7 @@ sudo systemctl start crypto-vision
 ```nginx
 server {
     listen 443 ssl http2;
-    server_name cryptocurrency.cv;
+    server_name api.example.com;
 
     ssl_certificate /etc/ssl/certs/fullchain.pem;
     ssl_certificate_key /etc/ssl/private/privkey.pem;
@@ -387,23 +387,23 @@ Builds worker image and deploys 8 Cloud Run Jobs + 1 backfill job.
 ```
 
 Status values:
-- `healthy` — all systems operational
-- `degraded` — some sources unavailable (stale cache being served)
-- `unhealthy` — critical failure
+- `healthy` - all systems operational
+- `degraded` - some sources unavailable (stale cache being served)
+- `unhealthy` - critical failure
 
 ### Prometheus Metrics
 
 `GET /metrics` exposes:
-- `http_requests_total` — request count by method, path, status
-- `http_request_duration_seconds` — latency histogram
-- `http_errors_total` — error count by type
-- `cache_hits_total` / `cache_misses_total` — cache performance
-- `upstream_requests_total` — source adapter call counts
-- `circuit_breaker_state` — circuit breaker status per source
+- `http_requests_total` - request count by method, path, status
+- `http_request_duration_seconds` - latency histogram
+- `http_errors_total` - error count by type
+- `cache_hits_total` / `cache_misses_total` - cache performance
+- `upstream_requests_total` - source adapter call counts
+- `circuit_breaker_state` - circuit breaker status per source
 
 ### Readiness Probe
 
-`GET /api/ready` — returns 200 when the API is ready to serve traffic.
+`GET /api/ready` - returns 200 when the API is ready to serve traffic.
 
 ---
 
@@ -413,8 +413,8 @@ Status values:
 
 | Platform | Mechanism | Config |
 |----------|-----------|--------|
-| Cloud Run | Request-based autoscaling | 2–500 instances |
-| Kubernetes | HPA on CPU/memory | 2–50 pods |
+| Cloud Run | Request-based autoscaling | 2-500 instances |
+| Kubernetes | HPA on CPU/memory | 2-50 pods |
 | Docker Compose | Manual `--scale` | `docker compose up --scale api=4` |
 
 ### Vertical Scaling
@@ -427,10 +427,10 @@ Status values:
 
 ### Performance Tuning
 
-- **WebSocket throttling** — 5 Hz broadcast batching (see [PERFORMANCE.md](PERFORMANCE.md))
-- **Cache warming** — 7 Cloud Scheduler jobs pre-warm popular data
-- **Connection pooling** — Redis and PostgreSQL connections are pooled
-- **Response compression** — gzip/brotli on all responses >1KB
-- **ETag caching** — conditional GET reduces bandwidth
+- **WebSocket throttling** - 5 Hz broadcast batching (see [PERFORMANCE.md](PERFORMANCE.md))
+- **Cache warming** - 7 Cloud Scheduler jobs pre-warm popular data
+- **Connection pooling** - Redis and PostgreSQL connections are pooled
+- **Response compression** - gzip/brotli on all responses >1KB
+- **ETag caching** - conditional GET reduces bandwidth
 
 See [PERFORMANCE.md](PERFORMANCE.md) for detailed performance optimization guidance.
