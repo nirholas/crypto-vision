@@ -1,7 +1,23 @@
 {
   "name": "crypto-vision",
   "version": "0.1.2",
-  "description": "The complete cryptocurrency intelligence API - https://nirholas.github.io/crypto-vision/",
+  "description": "Self-hosted crypto intelligence REST API on Hono: market, DeFi, on-chain, news and AI agent endpoints with a WebSocket feed.",
+  "homepage": "https://github.com/nirholas/crypto-vision#readme",
+  "bugs": {
+    "url": "https://github.com/nirholas/crypto-vision/issues"
+  },
+  "keywords": [
+    "crypto",
+    "cryptocurrency",
+    "rest-api",
+    "hono",
+    "typescript",
+    "defi",
+    "market-data",
+    "websocket",
+    "ai-agents",
+    "self-hosted"
+  ],
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",
