@@ -8,6 +8,7 @@
  * 3. Handles payment disputes
  */
 
+import { randomBytes } from "node:crypto";
 import { createPublicClient, createWalletClient, http, parseAbi, type Address, type Hash } from "viem";
 import { base } from "viem/chains";
 import { privateKeyToAccount } from "viem/accounts";
@@ -386,7 +387,7 @@ export async function fileDispute(
   request: DisputeRequest
 ): Promise<{ disputeId: string; status: string }> {
   const redis = getRedis();
-  const disputeId = `dispute_${Date.now().toString(36)}_${Math.random().toString(36).substring(2, 8)}`;
+  const disputeId = `dispute_${Date.now().toString(36)}_${randomBytes(5).toString("hex")}`;
   const cacheKey = `${DISPUTE_CACHE_PREFIX}${disputeId}`;
 
   const dispute: DisputeResolution = {

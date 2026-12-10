@@ -1,3 +1,4 @@
+import { randomBytes, randomInt } from "node:crypto";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { Hono } from "hono";
 import {
@@ -19,7 +20,7 @@ function createTestApp() {
     const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
     let nonce = "";
     for (let i = 0; i < 17; i++) {
-      nonce += chars[Math.floor(Math.random() * chars.length)];
+      nonce += chars[randomInt(chars.length)];
     }
     return nonce;
   }
@@ -131,9 +132,7 @@ function createTestApp() {
     }
     
     // Create session
-    const token = Buffer.from(
-      `${user.id}:${Date.now()}:${Math.random().toString(36).slice(2)}`
-    ).toString("base64url");
+    const token = randomBytes(32).toString("base64url");
     
     const session = {
       userId: user.id,

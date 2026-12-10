@@ -17,6 +17,8 @@
  * @module academic-access
  */
 
+import { randomBase64Url, randomHex } from './secure-random';
+
 // ============================================================================
 // TYPES & INTERFACES
 // ============================================================================
@@ -323,7 +325,7 @@ export function registerInstitution(
   domains: string[],
   metadata: Partial<InstitutionMetadata>
 ): AcademicInstitution {
-  const institutionId = `inst_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const institutionId = `inst_${Date.now()}_${randomHex(5)}`;
 
   const institution: AcademicInstitution = {
     institutionId,
@@ -436,7 +438,7 @@ export async function registerResearcher(
     throw new Error('Institution not found');
   }
 
-  const researcherId = `res_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const researcherId = `res_${Date.now()}_${randomHex(5)}`;
   const apiKey = generateAcademicApiKey(researcherId);
 
   // Auto-verify if email domain matches institution
@@ -475,9 +477,7 @@ export async function registerResearcher(
 
 function generateAcademicApiKey(researcherId: string): string {
   const prefix = 'acad_';
-  const random = Array.from({ length: 32 }, () =>
-    Math.random().toString(36).charAt(2)
-  ).join('');
+  const random = randomBase64Url(24);
   return `${prefix}${random}`;
 }
 
@@ -567,7 +567,7 @@ export function createProject(
   dataRequirements: DataRequirements,
   agreementTerms: AgreementTerms
 ): ResearchProject {
-  const projectId = `proj_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const projectId = `proj_${Date.now()}_${randomHex(5)}`;
 
   const project: ResearchProject = {
     projectId,
@@ -757,7 +757,7 @@ export function generateCitation(
       break;
   }
 
-  const citationId = `cit_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const citationId = `cit_${Date.now()}_${randomHex(5)}`;
 
   return {
     citationId,
@@ -801,7 +801,7 @@ export function registerPublication(
     throw new Error('Project not found');
   }
 
-  const publicationId = `pub_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const publicationId = `pub_${Date.now()}_${randomHex(5)}`;
 
   const publication: Publication = {
     publicationId,
@@ -908,7 +908,7 @@ export function requestBulkExport(
     throw new Error('Bulk export not available at current access level');
   }
 
-  const requestId = `export_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const requestId = `export_${Date.now()}_${randomHex(5)}`;
 
   const request: BulkExportRequest = {
     requestId,

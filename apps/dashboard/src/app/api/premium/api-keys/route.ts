@@ -15,6 +15,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { randomHex, randomInt } from '@/lib/secure-random';
 import { withX402 } from '@x402/next';
 import { x402Server, getRouteConfig } from '@/lib/x402-server';
 import { get, set, del, scan, isPersistentStorage } from '@/lib/storage';
@@ -131,7 +132,7 @@ function generateAPIKey(): string {
   const prefix = 'cda_'; // crypto-data-aggregator
   let key = prefix;
   for (let i = 0; i < 32; i++) {
-    key += chars.charAt(Math.floor(Math.random() * chars.length));
+    key += chars.charAt(randomInt(chars.length));
   }
   return key;
 }
@@ -140,7 +141,7 @@ function generateAPIKey(): string {
  * Generate a unique ID
  */
 function generateId(): string {
-  return `key_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+  return `key_${Date.now()}_${randomHex(6)}`;
 }
 
 /**

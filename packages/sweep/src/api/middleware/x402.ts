@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { type Context, type Next } from "hono";
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
@@ -156,7 +157,7 @@ function usdcAmountToCents(amount: string): number {
  */
 function generateReceiptId(): string {
   const timestamp = Date.now().toString(36);
-  const random = Math.random().toString(36).substring(2, 10);
+  const random = randomBytes(8).toString("hex");
   return `rcpt_${timestamp}_${random}`;
 }
 

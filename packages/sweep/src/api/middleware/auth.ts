@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { type Context, type Next } from "hono";
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
@@ -111,9 +112,7 @@ export async function verifySiweMessage(
     };
 
     // Generate session token
-    const token = Buffer.from(
-      `${user.id}:${now}:${Math.random().toString(36).slice(2)}`
-    ).toString("base64url");
+    const token = randomBytes(32).toString("base64url");
 
     // Store session in Redis
     await redis.setex(

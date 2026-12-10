@@ -3,6 +3,7 @@
  * Orchestrates multi-chain dust sweeps into a single destination
  */
 
+import { randomBytes } from "node:crypto";
 import { cacheGet, cacheSet } from "../../utils/redis.js";
 import type { SupportedChain } from "../../config/chains.js";
 import { CHAIN_CONFIG } from "../../config/chains.js";
@@ -478,7 +479,7 @@ export class ConsolidationEngine {
    */
   private generatePlanId(): string {
     const timestamp = Date.now().toString(36);
-    const random = Math.random().toString(36).slice(2, 8);
+    const random = randomBytes(5).toString("hex");
     return `plan-${timestamp}-${random}`;
   }
 
@@ -487,7 +488,7 @@ export class ConsolidationEngine {
    */
   private generateConsolidationId(): string {
     const timestamp = Date.now().toString(36);
-    const random = Math.random().toString(36).slice(2, 8);
+    const random = randomBytes(5).toString("hex");
     return `cons-${timestamp}-${random}`;
   }
 

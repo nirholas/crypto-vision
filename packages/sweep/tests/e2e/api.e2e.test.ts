@@ -3,6 +3,7 @@
  * Tests real API endpoints with token addresses
  */
 
+import { randomBytes } from "node:crypto";
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from "vitest";
 import { Hono } from "hono";
 import { createMockRedis, mockPriceService, mockValidationService, mockDb } from "../setup.js";
@@ -126,7 +127,7 @@ describe("E2E: API Endpoints", () => {
       }
 
       return c.json({
-        nonce: `nonce-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+        nonce: `nonce-${Date.now()}-${randomBytes(8).toString("hex")}`,
         issuedAt: new Date().toISOString(),
         expiresAt: new Date(Date.now() + 300000).toISOString(),
       });

@@ -9,6 +9,7 @@
  * Uses unified storage layer (Upstash Redis / memory fallback)
  */
 
+import { randomHex, randomBase64Url } from './secure-random';
 import * as storage from './storage';
 
 // Storage namespace
@@ -81,11 +82,11 @@ async function deleteSubscriber(subscriber: Subscriber): Promise<void> {
 
 // Generate tokens
 function generateToken(): string {
-  return Math.random().toString(36).substring(2) + Date.now().toString(36);
+  return randomBase64Url(24);
 }
 
 function generateId(): string {
-  return `sub_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+  return `sub_${Date.now()}_${randomHex(6)}`;
 }
 
 /**

@@ -8,6 +8,7 @@
  * - Sliding window memory
  */
 
+import { randomHex } from '../secure-random';
 import { callGroq, parseGroqJson } from '../groq';
 import { aiCache } from '../cache';
 import type { ScoredDocument } from './types';
@@ -336,7 +337,7 @@ Please answer the question based on these articles:`;
 export function generateConversationId(sessionId?: string, userId?: string): string {
   if (sessionId) return `session:${sessionId}`;
   if (userId) return `user:${userId}`;
-  return `anon:${Date.now()}:${Math.random().toString(36).substring(7)}`;
+  return `anon:${Date.now()}:${randomHex(9)}`;
 }
 
 /**

@@ -9,6 +9,7 @@ export { formatPayment, parsePayment, createPaymentHeader, validatePaymentReques
 export { generateWallet, generateWalletWithMnemonic, exportWallet, importWallet, deriveAddress, isValidPrivateKey, isValidAddress, maskPrivateKey } from '../cli/utils/wallet.js';
 export { formatUSD, formatCrypto, shortenAddress, formatDate, formatTxLink, formatJSON, progressBar, formatBytes, formatDuration } from '../cli/utils/format.js';
 
+import { randomBytes } from 'node:crypto';
 import type { X402Chain, X402Token, PaymentRequest } from '../sdk/types.js';
 
 /**
@@ -122,7 +123,7 @@ export function calculatePaymentWithFee(
  */
 export function generatePaymentReference(): string {
   const timestamp = Date.now().toString(36);
-  const random = Math.random().toString(36).substring(2, 10);
+  const random = randomBytes(8).toString('hex');
   return `x402-${timestamp}-${random}`;
 }
 

@@ -7,6 +7,8 @@
  * @module lib/analytics
  */
 
+import { randomHex } from './secure-random';
+
 interface AnalyticsEvent {
   event: string;
   properties?: Record<string, string | number | boolean>;
@@ -93,7 +95,7 @@ function getSessionId(): string {
   
   let sessionId = sessionStorage.getItem('analytics-session');
   if (!sessionId) {
-    sessionId = Math.random().toString(36).substring(2, 15);
+    sessionId = randomHex(12);
     sessionStorage.setItem('analytics-session', sessionId);
   }
   return sessionId;

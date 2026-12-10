@@ -8,6 +8,7 @@
  */
 
 import { type NextRequest, NextResponse } from 'next/server';
+import { randomHex, randomInt } from '@/lib/secure-random';
 
 export const runtime = 'edge';
 
@@ -27,7 +28,7 @@ function generateApiKey(): string {
   let key = 'cda_';
   
   for (let i = 0; i < keyLength; i++) {
-    key += chars.charAt(Math.floor(Math.random() * chars.length));
+    key += chars.charAt(randomInt(chars.length));
   }
   
   return key;
@@ -37,7 +38,7 @@ function generateApiKey(): string {
  * Generate a unique key ID
  */
 function generateKeyId(): string {
-  return `key_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  return `key_${Date.now()}_${randomHex(6)}`;
 }
 
 /**

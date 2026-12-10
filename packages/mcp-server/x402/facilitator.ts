@@ -5,6 +5,7 @@
  * @license Apache-2.0
  */
 
+import { randomBytes } from 'node:crypto';
 import type { Address, Hash } from 'viem';
 import type { ChainConfig } from './chains/index.js';
 import { getChainConfig, getChainType } from './chains/index.js';
@@ -434,7 +435,7 @@ export function createFacilitatorClientFromEnv(): FacilitatorClient {
  */
 export function generatePaymentReference(): string {
   const timestamp = Date.now().toString(36);
-  const random = Math.random().toString(36).substring(2, 10);
+  const random = randomBytes(8).toString('hex');
   return `x402-${timestamp}-${random}`;
 }
 

@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import {
   type Address,
   type Hex,
@@ -160,13 +161,12 @@ export class Permit2Service {
 
   /**
    * Generate a random nonce for one-time permit signatures
-   * Uses word-based nonces (higher 248 bits = word, lower 8 bits = bitmap)
+   * Uses word-based nonces (higher 248 bits = word, lower 8 bits = bitmap).
+   * All 256 bits come from the CSPRNG so two permits never collide and a
+   * nonce cannot be predicted by a third party.
    */
   generateNonce(): bigint {
-    // Use timestamp + random for uniqueness
-    const timestamp = BigInt(Date.now());
-    const random = BigInt(Math.floor(Math.random() * 256));
-    return (timestamp << 8n) | random;
+    return BigInt(`0x${randomBytes(32).toString("hex")}`);
   }
 
   /**

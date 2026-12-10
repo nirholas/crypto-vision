@@ -7,6 +7,7 @@
  * Uses unified storage layer (Upstash Redis / memory fallback)
  */
 
+import { randomHex } from '../secure-random';
 import { CURRENT_NETWORK, USDC_ADDRESS, PAYMENT_ADDRESS } from './config';
 import * as storage from '../storage';
 
@@ -159,7 +160,7 @@ async function getWalletReceiptIds(walletAddress: string): Promise<string[]> {
  */
 function generateReceiptId(): string {
   const timestamp = Date.now().toString(36);
-  const random = Math.random().toString(36).substring(2, 8);
+  const random = randomHex(6);
   return `rcpt_${timestamp}_${random}`;
 }
 
