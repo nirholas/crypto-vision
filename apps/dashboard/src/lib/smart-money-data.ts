@@ -1,225 +1,28 @@
 /**
- * Smart Money Data Layer — BSC & SOL Wallet Intelligence
+ * Smart Money Data Layer: BSC & SOL Wallet Intelligence
  *
  * Reads from the intercepted wallet JSON files (solwallets.json, bscwallets.json)
  * providing typed, pre-processed data for the Smart Money dashboard.
  *
  * Data sources: GMGN.ai smart money wallet rankings, KOL wallets,
  * trending tokens, DEX trade activity.
+ *
+ * Server-only: this module reads the wallet snapshots from disk. Types and
+ * formatters that client components need live in ./smart-money-shared.
  */
 
+import 'server-only';
 import { readFile } from 'fs/promises';
 import { join } from 'path';
-
-// ─── Types ──────────────────────────────────────────────────
-
-export type Chain = 'sol' | 'bsc';
-
-export type WalletTag =
-  | 'smart_degen'
-  | 'launchpad_smart'
-  | 'fresh_wallet'
-  | 'snipe_bot'
-  | 'live'
-  | 'top_dev'
-  | 'top_followed'
-  | 'top_renamed';
-
-export interface SmartWallet {
-  wallet_address: string;
-  address: string;
-  last_active: number;
-  realized_profit_1d: string;
-  realized_profit_7d: string;
-  realized_profit_30d: string;
-  buy: number;
-  buy_1d: number;
-  buy_7d: number;
-  buy_30d: number;
-  sell: number;
-  sell_1d: number;
-  sell_7d: number;
-  sell_30d: number;
-  pnl_1d: string;
-  pnl_7d: string;
-  pnl_30d: string;
-  txs: number;
-  txs_1d: number;
-  txs_7d: number;
-  txs_30d: number;
-  balance: string;
-  eth_balance: string;
-  sol_balance: string;
-  trx_balance: string;
-  monad_balance?: string;
-  follow_count: number;
-  remark_count: number;
-  twitter_username: string;
-  avatar: string | null;
-  nickname: string | null;
-  tags: string[];
-  twitter_name: string | null;
-  name: string | null;
-}
-
-export interface KOLWallet extends SmartWallet {
-  twitter_description?: string;
-  winrate_1d?: string;
-  winrate_7d?: string;
-  winrate_30d?: string;
-  avg_cost_7d?: string;
-  avg_cost_30d?: string;
-  pnl_lt_minus_dot5_num_7d?: number;
-  pnl_minus_dot5_0x_num_7d?: number;
-  pnl_lt_2x_num_7d?: number;
-  pnl_2x_5x_num_7d?: number;
-  pnl_gt_5x_num_7d?: number;
-  daily_profit_7d?: string;
-  avg_holding_period_7d?: string;
-  avg_holding_period_30d?: string;
-  volume_7d?: string;
-  volume_30d?: string;
-  net_inflow_7d?: string;
-  net_inflow_30d?: string;
-}
-
-export interface WalletDetail {
-  twitter_bind: boolean;
-  twitter_fans_num: number;
-  twitter_username: string | null;
-  twitter_name: string | null;
-  ens: string | null;
-  avatar: string | null;
-  name: string | null;
-  eth_balance: string;
-  sol_balance: string;
-  trx_balance: string;
-  bnb_balance: string;
-  balance: string;
-  total_value: number;
-  unrealized_profit: number;
-  unrealized_pnl: number;
-  realized_profit: number;
-  pnl: number;
-  pnl_1d: number;
-  pnl_7d: number;
-  pnl_30d: number;
-  realized_profit_1d: number;
-  realized_profit_7d: number;
-  realized_profit_30d: number;
-  winrate: number;
-  buy: number;
-  sell: number;
-  buy_7d: number;
-  sell_7d: number;
-  buy_30d: number;
-  sell_30d: number;
-  token_num: number;
-  profit_num: number;
-  tags: string[];
-  tag_rank: Record<string, number>;
-  followers_count: number;
-  avg_holding_peroid: string | null;
-  risk?: unknown;
-}
-
-export interface TrendingToken {
-  id: string;
-  chain: string;
-  address: string;
-  name: string;
-  symbol: string;
-  logo: string;
-  price: number;
-  price_change_percent: number;
-  price_change_percent1m: number;
-  price_change_percent5m: number;
-  price_change_percent1h: number;
-  volume: number;
-  liquidity: number;
-  market_cap: number;
-  total_supply: number;
-  swaps: number;
-  buys: number;
-  sells: number;
-  holder_count: number;
-  top_10_holder_rate: number;
-  open_timestamp: number;
-  twitter_username: string | null;
-  website: string | null;
-  renounced_mint: number;
-  renounced_freeze_account: number;
-  burn_ratio: string;
-  hot_level: number;
-  smart_degen_count: number;
-  renowned_count: number;
-  sniper_count: number;
-  rug_ratio: number | null;
-  bundler_rate: number | null;
-}
-
-export interface DexTrade {
-  dexName: string;
-  chain: string;
-  tradeCount: number;
-  tradeCountChangeRate: number;
-  tradeVolume: number;
-  tradeVolumeChangeRate: number;
-  traderCount: number;
-  traderCountChangeRate: number;
-  buyVolume: number;
-  buyVolumeChangeRate: number;
-  buyCount: number;
-  sellVolume: number;
-  sellVolumeChangeRate: number;
-  sellCount: number;
-  tokenStatsCreated: number;
-  tokenStatsCreatedChangeRate: number;
-}
-
-export interface InterceptorStats {
-  walletsBySmartMoney: number;
-  walletsByLaunchpad: number;
-  walletsByKOL: number;
-  walletsBySniper: number;
-  walletsByFreshWallet: number;
-  walletsByLive: number;
-  walletsByTopDev: number;
-  walletsAll: number;
-  tokensAll: number;
-  urlsCaptured: number;
-}
-
-export interface ChainData {
-  chain: Chain;
-  interceptor: InterceptorStats;
-  smartWallets: Record<WalletTag, SmartWallet[]>;
-  walletDetails: Record<string, WalletDetail>;
-  kolWallets: KOLWallet[];
-  trending: TrendingToken[];
-  dexTrades: DexTrade[];
-  scannedAt: string;
-}
-
-// ─── Simulated Trade (for live feed) ────────────────────────
-
-export interface SimulatedTrade {
-  id: string;
-  chain: Chain;
-  wallet: string;
-  walletLabel: string;
-  action: 'buy' | 'sell' | 'first_buy' | 'sell_partial' | 'sell_all' | 'buy_more';
-  token: string;
-  tokenSymbol: string;
-  tokenLogo: string;
-  amount: number;
-  marketCap: number;
-  profit?: number;
-  profitPercent?: number;
-  tags: string[];
-  timestamp: number;
-  age: string;
-}
+import type {
+  Chain,
+  ChainData,
+  KOLWallet,
+  SimulatedTrade,
+  SmartWallet,
+  TrendingToken,
+  WalletTag,
+} from './smart-money-shared';
 
 // ─── Cache ──────────────────────────────────────────────────
 
@@ -228,14 +31,57 @@ const CACHE_TTL = 5 * 60 * 1000; // 5 minutes
 
 // ─── Loader ─────────────────────────────────────────────────
 
+function emptyChainData(chain: Chain): ChainData {
+  return {
+    chain,
+    interceptor: {
+      walletsBySmartMoney: 0,
+      walletsByLaunchpad: 0,
+      walletsByKOL: 0,
+      walletsBySniper: 0,
+      walletsByFreshWallet: 0,
+      walletsByLive: 0,
+      walletsByTopDev: 0,
+      walletsAll: 0,
+      tokensAll: 0,
+      urlsCaptured: 0,
+    },
+    smartWallets: {
+      smart_degen: [],
+      launchpad_smart: [],
+      fresh_wallet: [],
+      snipe_bot: [],
+      live: [],
+      top_dev: [],
+      top_followed: [],
+      top_renamed: [],
+    },
+    walletDetails: {},
+    kolWallets: [],
+    trending: [],
+    dexTrades: [],
+    scannedAt: new Date(0).toISOString(),
+  };
+}
+
 async function loadChainData(chain: Chain): Promise<ChainData> {
   const cached = cache.get(chain);
   if (cached && Date.now() - cached.ts < CACHE_TTL) return cached.data;
 
   const filename = chain === 'sol' ? 'solwallets.json' : 'bscwallets.json';
-  const filePath = join(process.cwd(), '..', '..', filename);
+  const filePath = join(/*turbopackIgnore: true*/ process.cwd(), '..', '..', filename);
 
-  const raw = await readFile(filePath, 'utf-8');
+  let raw: string;
+  try {
+    raw = await readFile(filePath, 'utf-8');
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+    // No snapshot has been captured for this chain: serve an empty dataset so
+    // the page renders the other chain instead of failing outright.
+    const empty = emptyChainData(chain);
+    cache.set(chain, { data: empty, ts: Date.now() });
+    return empty;
+  }
   const json = JSON.parse(raw);
 
   const data: ChainData = {
@@ -437,28 +283,4 @@ function formatAge(seconds: number): string {
 function seededRandom(seed: number): number {
   const x = Math.sin(seed * 9301 + 49297) * 49297;
   return x - Math.floor(x);
-}
-
-// ─── Formatting ─────────────────────────────────────────────
-
-export function formatUsd(value: number): string {
-  if (Math.abs(value) >= 1_000_000) return `$${(value / 1_000_000).toFixed(1)}M`;
-  if (Math.abs(value) >= 1_000) return `$${(value / 1_000).toFixed(1)}K`;
-  if (Math.abs(value) >= 1) return `$${value.toFixed(2)}`;
-  return `$${value.toFixed(4)}`;
-}
-
-export function formatPnl(pnl: string | number): string {
-  const n = typeof pnl === 'string' ? parseFloat(pnl) : pnl;
-  if (isNaN(n)) return '—';
-  const pct = n * 100;
-  const sign = pct >= 0 ? '+' : '';
-  return `${sign}${pct.toFixed(1)}%`;
-}
-
-export function formatProfit(value: string | number): string {
-  const n = typeof value === 'string' ? parseFloat(value) : value;
-  if (isNaN(n)) return '—';
-  const sign = n >= 0 ? '+' : '';
-  return `${sign}${formatUsd(n)}`;
 }

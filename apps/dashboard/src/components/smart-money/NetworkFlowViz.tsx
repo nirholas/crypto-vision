@@ -351,7 +351,8 @@ export function NetworkFlowViz({ className, externalTrades }: NetworkFlowVizProp
 
     // Route: wallet → token → exchange (for buys)
     // Route: exchange → token → wallet (for sells)
-    const isBuy = trade.action === 'buy';
+    const action = trade.action === 'first_buy' ? 'buy' : trade.action;
+    const isBuy = action === 'buy';
     const baseSpeed = 0.008 + Math.random() * 0.006;
     const size = Math.min(6, 2 + Math.log10(trade.amountUsd + 1) * 0.8);
 
@@ -364,7 +365,7 @@ export function NetworkFlowViz({ className, externalTrades }: NetworkFlowVizProp
       speed: baseSpeed,
       color: isBuy ? COLORS.buy : COLORS.sell,
       size,
-      action: trade.action,
+      action,
       label: trade.walletLabel,
       amount: fmtUsd(trade.amountUsd),
       token: trade.token,
@@ -380,7 +381,7 @@ export function NetworkFlowViz({ className, externalTrades }: NetworkFlowVizProp
       speed: baseSpeed,
       color: isBuy ? COLORS.buy : COLORS.sell,
       size: size * 0.8,
-      action: trade.action,
+      action,
       label: trade.walletLabel,
       amount: fmtUsd(trade.amountUsd),
       token: trade.token,

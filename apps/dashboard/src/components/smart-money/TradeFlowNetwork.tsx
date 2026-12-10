@@ -15,7 +15,7 @@
 'use client';
 
 import { useRef, useEffect, useCallback, useState } from 'react';
-import type { SimulatedTrade, Chain } from '@/lib/smart-money-data';
+import type { SimulatedTrade, Chain } from '@/lib/smart-money-shared';
 
 // ─── Types ──────────────────────────────────────────────────
 

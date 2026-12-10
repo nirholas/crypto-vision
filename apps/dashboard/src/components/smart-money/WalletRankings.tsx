@@ -12,8 +12,8 @@
 'use client';
 
 import { useState, useMemo } from 'react';
-import type { SmartWallet, KOLWallet, Chain, WalletTag } from '@/lib/smart-money-data';
-import { formatUsd, formatPnl, formatProfit } from '@/lib/smart-money-data';
+import type { SmartWallet, KOLWallet, Chain, WalletTag } from '@/lib/smart-money-shared';
+import { formatUsd, formatPnl, formatProfit } from '@/lib/smart-money-shared';
 
 // ─── Props ──────────────────────────────────────────────────
 

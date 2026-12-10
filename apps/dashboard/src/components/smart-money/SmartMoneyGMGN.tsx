@@ -17,7 +17,7 @@ import { Activity, Users, Zap, Network, TrendingUp } from 'lucide-react';
 import { TradeFlowNetwork } from '@/components/smart-money/TradeFlowNetwork';
 import { TradeFeed } from '@/components/smart-money/TradeFeed';
 import { WalletRankings } from '@/components/smart-money/WalletRankings';
-import type { SimulatedTrade, SmartWallet, KOLWallet, TrendingToken } from '@/lib/smart-money-data';
+import type { SimulatedTrade, SmartWallet, KOLWallet, TrendingToken } from '@/lib/smart-money-shared';
 
 // ─── Props ──────────────────────────────────────────────────
 
