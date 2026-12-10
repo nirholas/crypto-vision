@@ -83,7 +83,7 @@
     "minimatch@^10": "^11.0.8"
   },
   "engines": {
-    "node": ">=22"
+    "node": "^22.20.0 || >=24.5.0"
   },
   "license": "SEE LICENSE IN LICENSE",
   "author": "nirholas",

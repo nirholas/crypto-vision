@@ -24,6 +24,6 @@
   },
   "homepage": "https://github.com/nirholas/free-crypto-news#readme",
   "engines": {
-    "node": ">=14.0.0"
+    "node": "^22.20.0 || >=24.5.0"
   }
 }

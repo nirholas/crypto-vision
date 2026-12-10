@@ -3,7 +3,7 @@
 # Using tsx for direct TypeScript execution
 # ============================================
 
-FROM node:20-alpine
+FROM node:24-alpine
 
 WORKDIR /app
 
