@@ -302,7 +302,16 @@ describe("executeWorkflow", () => {
       agentsUsed: ["defi-yield-farmer", "gas-optimization-expert"],
     };
 
-    const result = await executeWorkflow(plan);
+    // The mocked agents resolve within the same millisecond, so a real clock can
+    // report 0 ms. Advance the clock on every read to measure latency deterministically.
+    let now = 1_000_000;
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => (now += 7));
+    let result: Awaited<ReturnType<typeof executeWorkflow>>;
+    try {
+      result = await executeWorkflow(plan);
+    } finally {
+      clock.mockRestore();
+    }
 
     expect(result.planId).toBe("wf-test-1");
     expect(result.question).toBe("Test question?");
