@@ -2,13 +2,14 @@ openapi: 3.1.0
 info:
   title: Crypto Vision API
   description: >
-    The complete cryptocurrency intelligence API. Aggregates data from CoinGecko,
-    DeFiLlama, DexScreener, RSS feeds, and LLM providers into a single,
-    high-performance endpoint.
-  version: 0.1.0
+    Self-hosted cryptocurrency intelligence REST API. Aggregates data from CoinGecko,
+    DeFiLlama, DexScreener, RSS feeds, and LLM providers behind one Hono server.
+    This file documents a subset of the routes; GET /api on a running server and
+    docs/API_REFERENCE.md list every route.
+  version: 0.1.2
   contact:
     name: Crypto Vision
-    url: https://cryptocurrency.cv
+    url: https://github.com/nirholas/crypto-vision
   license:
     name: MIT
     url: https://opensource.org/licenses/MIT
@@ -16,24 +17,22 @@ info:
 servers:
   - url: http://localhost:8080
     description: Local development
-  - url: https://cryptocurrency.cv
-    description: Production
 
 tags:
   - name: Meta
     description: Health checks and API metadata
   - name: Market
-    description: Market data — coins, prices, charts, exchanges, and sentiment indices
+    description: Market data - coins, prices, charts, exchanges, and sentiment indices
   - name: DeFi
-    description: DeFi analytics — protocols, yields, stablecoins, DEX volumes, fees, bridges, and raises
+    description: DeFi analytics - protocols, yields, stablecoins, DEX volumes, fees, bridges, and raises
   - name: News
     description: Crypto news aggregation from RSS feeds
   - name: On-Chain
-    description: On-chain data — gas prices, Bitcoin network stats, and token lookups
+    description: On-chain data - gas prices, Bitcoin network stats, and token lookups
   - name: AI
-    description: AI-powered crypto analysis — sentiment, digests, signals, and Q&A (requires LLM API key)
+    description: AI-powered crypto analysis - sentiment, digests, signals, and Q&A (requires LLM API key)
   - name: Search
-    description: Unified semantic search — natural language queries, autocomplete, and AI-powered answers
+    description: Unified semantic search - natural language queries, autocomplete, and AI-powered answers
 
 paths:
   # ──────────────────────────────────────────────────────────────
@@ -61,7 +60,7 @@ paths:
                     example: The complete cryptocurrency intelligence API
                   version:
                     type: string
-                    example: 0.1.0
+                    example: 0.1.2
                   docs:
                     type: string
                     example: /api
@@ -70,7 +69,7 @@ paths:
                     example: /health
                   website:
                     type: string
-                    example: https://cryptocurrency.cv
+                    example: https://nirholas.github.io/crypto-vision/
 
   /health:
     get:
@@ -365,7 +364,7 @@ paths:
         - name: q
           in: query
           required: true
-          description: Search query (2–500 characters)
+          description: Search query (2-500 characters)
           schema:
             type: string
             minLength: 2
@@ -398,7 +397,7 @@ paths:
             example: "Ethereum"
         - name: minRelevance
           in: query
-          description: Minimum relevance score (0–1)
+          description: Minimum relevance score (0-1)
           schema:
             type: number
             default: 0.1
@@ -465,7 +464,7 @@ paths:
         - name: q
           in: query
           required: true
-          description: Natural language question (5–1000 characters)
+          description: Natural language question (5-1000 characters)
           schema:
             type: string
             minLength: 5
@@ -1544,7 +1543,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "503":
-          description: Service busy — AI queue full
+          description: Service busy - AI queue full
           content:
             application/json:
               schema:

@@ -22,7 +22,7 @@ function buildHealthApp() {
       version: "0.1.0",
       docs: "/api",
       health: "/health",
-      website: "https://cryptocurrency.cv",
+      website: "https://nirholas.github.io/crypto-vision/",
     })
   );
 
