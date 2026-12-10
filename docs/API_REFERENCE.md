@@ -1,67 +1,71 @@
 # API Reference
 
-> Complete endpoint reference for the Crypto Vision API. OpenAPI 3.1 spec at [`openapi.yaml`](../openapi.yaml). Live directory at `GET /api`.
+> Endpoint reference for the Crypto Vision API. A generated index of every route in the code is at the end of this file ([Route index](#route-index)). A partial OpenAPI 3.1 description (44 paths) is in [`openapi.yaml`](../openapi.yaml). A running server lists its endpoints at `GET /api`.
 
 ## Base URL
 
 ```
-Production:  https://cryptocurrency.cv
 Development: http://localhost:8080
 ```
 
+You run this server yourself; the repository does not deploy a public instance. `https://cryptocurrency.cv` is a different project and does not serve these routes. Behind your own domain, use that origin instead.
+
 ## Authentication
 
-Optional API key authentication via header or query parameter:
+Authentication is optional. Requests without a key run on the `public` tier. Send a configured key in either header:
 
 ```
 X-API-Key: your-key-here
-# or
-GET /api/coins?api_key=your-key-here
+Authorization: Bearer your-key-here
 ```
 
-Admin endpoints require an admin key (set via `ADMIN_API_KEYS` env var).
+There is no query-string key. Keys are configured with the `API_KEYS` environment variable (`key1:basic,key2:pro,key3:enterprise`). Admin endpoints require a key from `ADMIN_API_KEYS`. See [API_AUTHENTICATION.md](API_AUTHENTICATION.md).
 
 ## Response Format
 
-All responses follow a standard envelope:
+Successful `/api/*` JSON responses are wrapped in an envelope. `meta` is added by the `responseEnvelope` middleware (`src/lib/response-envelope.ts`); when a handler already returns a `data` field, `meta` is merged in beside it and the other fields are kept.
 
 ```json
 {
-  "data": { ... },
-  "meta": {
-    "requestId": "uuid",
-    "timestamp": "2026-03-04T00:00:00.000Z",
-    "cached": true,
-    "source": "coingecko"
-  },
-  "error": null
+  "data": { "bitcoin": { "usd": 48211, "usd_24h_change": -0.3611330714209847 } },
+  "timestamp": "2026-12-10T08:35:52.051Z",
+  "meta": { "cached": false, "latencyMs": 159, "source": "coingecko" }
 }
 ```
 
-Error responses:
+Error responses are not wrapped:
 
 ```json
 {
-  "data": null,
-  "meta": { "requestId": "uuid", "timestamp": "..." },
-  "error": {
-    "code": "RATE_LIMITED",
-    "message": "Too many requests",
-    "status": 429
-  }
+  "error": "No route matches GET /api/nope",
+  "code": "NOT_FOUND",
+  "timestamp": "2026-12-10T08:39:16.400Z"
 }
 ```
+
+Some errors add `retryAfter` (seconds), `validationErrors`, `suggestion` or `docsUrl`. `/api` and `/api/ready` are not wrapped.
 
 ## Rate Limiting
 
-**200 requests per minute per IP** on all `/api/*` routes. Redis-backed when available, in-memory otherwise.
+Limits apply per API key, or per client IP when no key is sent. The tier decides the limit per 60-second window (`src/lib/auth.ts`):
 
-Response headers:
+| Tier | Requests per minute |
+|---|---:|
+| `public` (no key) | 30 |
+| `basic` | 200 |
+| `pro` | 2,000 |
+| `enterprise` | 10,000 |
+
+Redis-backed when `REDIS_URL` is set, in-memory otherwise. Response headers:
+
 ```
-X-RateLimit-Limit: 200
-X-RateLimit-Remaining: 187
+X-RateLimit-Limit: 30
+X-RateLimit-Remaining: 29
 X-RateLimit-Reset: 1709510460
+X-RateLimit-Tier: public
 ```
+
+Over the limit the server returns `429` with a `Retry-After` header and `{ "error": "RATE_LIMIT_EXCEEDED", "message": "...", "retryAfter": 12 }`.
 
 ---
 
@@ -73,27 +77,31 @@ API root with version info and links.
 
 ### `GET /health`
 
-Health check with system diagnostics.
+Health check with system diagnostics. HTTP 200 with `"status": "healthy"`, or HTTP 503 with `"status": "degraded"` when Redis is unreachable, an upstream circuit breaker is open or routes are running on fallback data.
 
-**Response:**
+**Response (abridged):**
 ```json
 {
-  "status": "ok",
-  "uptime": 123456,
-  "cache": { "hits": 5000, "misses": 200, "size": 1500 },
-  "circuitBreaker": { "state": "closed", "failures": 0 },
-  "websocket": { "clients": 42, "messagesPerSecond": 15 },
-  "memory": { "heapUsed": 128000000, "rss": 256000000 }
+  "status": "healthy",
+  "version": "0.1.2",
+  "uptime": 260,
+  "timestamp": "2026-12-10T08:35:55.122Z",
+  "checks": { "redis": { "status": "up" }, "memory": { "status": "up" }, "coingecko": { "status": "up" } },
+  "cache": { "memoryEntries": 8, "memoryMaxSize": 200000, "memoryHitRate": 0 },
+  "circuitBreakers": { "api.coingecko.com": { "state": "closed", "failures": 0 } },
+  "queues": { "ai": { "running": 0, "queued": 0, "concurrency": 50, "maxQueue": 2000 } },
+  "websockets": { "clients": { "prices": 0, "bitcoin": 0, "trades": 0, "alerts": 0 } },
+  "memory": { "rss": 201, "heapUsed": 68 }
 }
 ```
 
 ### `GET /api`
 
-JSON directory of all available endpoints (300+).
+JSON directory of the available endpoints with short descriptions.
 
 ### `GET /api/ready`
 
-Kubernetes readiness probe. Returns 200 when ready, 503 when not.
+Readiness probe. Returns 200 when ready, 503 when not.
 
 ### `GET /metrics`
 
@@ -113,7 +121,7 @@ Top coins ranked by market cap.
 | `per_page` | number | `100` | Results per page (max 250) |
 | `page` | number | `1` | Page number |
 | `sparkline` | boolean | `false` | Include 7-day sparkline |
-| `price_change_percentage` | string | — | Comma-separated: `1h,24h,7d,14d,30d,200d,1y` |
+| `price_change_percentage` | string | - | Comma-separated: `1h,24h,7d,14d,30d,200d,1y` |
 
 ### `GET /api/coin/:id`
 
@@ -150,9 +158,9 @@ Price chart data for a coin.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `id` | path | — | Coin ID |
+| `id` | path | - | Coin ID |
 | `days` | number | `7` | Chart duration (1, 7, 14, 30, 90, 180, 365, max) |
-| `interval` | string | — | `daily` or auto-selected |
+| `interval` | string | - | `daily` or auto-selected |
 | `vs_currency` | string | `usd` | Target currency |
 
 ### `GET /api/ohlc/:id`
@@ -161,7 +169,7 @@ OHLC candlestick data.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `id` | path | — | Coin ID |
+| `id` | path | - | Coin ID |
 | `days` | number | `7` | Options: 1, 7, 14, 30, 90, 180, 365 |
 | `vs_currency` | string | `usd` | Target currency |
 
@@ -214,8 +222,8 @@ Top DeFi protocols ranked by TVL.
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `limit` | number | `100` | Max results |
-| `chain` | string | — | Filter by chain (e.g., `Ethereum`, `Solana`) |
-| `category` | string | — | Filter by category (e.g., `Dexes`, `Lending`) |
+| `chain` | string | - | Filter by chain (e.g., `Ethereum`, `Solana`) |
+| `category` | string | - | Filter by category (e.g., `Dexes`, `Lending`) |
 
 ### `GET /api/defi/protocol/:slug`
 
@@ -244,11 +252,11 @@ Yield pools sorted by APY.
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `limit` | number | `100` | Max results |
-| `chain` | string | — | Filter by chain |
-| `project` | string | — | Filter by project slug |
-| `stablecoin` | boolean | — | Stablecoin pools only |
-| `min_tvl` | number | — | Minimum TVL in USD |
-| `min_apy` | number | — | Minimum APY percentage |
+| `chain` | string | - | Filter by chain |
+| `project` | string | - | Filter by project slug |
+| `stablecoin` | boolean | - | Stablecoin pools only |
+| `min_tvl` | number | - | Minimum TVL in USD |
+| `min_apy` | number | - | Minimum APY percentage |
 
 ### `GET /api/defi/stablecoins`
 
@@ -285,8 +293,8 @@ Latest crypto news from 12+ RSS sources.
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `limit` | number | `20` | Results per page |
-| `source` | string | — | Filter by source |
-| `category` | string | — | Filter by category |
+| `source` | string | - | Filter by source |
+| `category` | string | - | Filter by category |
 | `page` | number | `1` | Page number |
 
 ### `GET /api/news/search`
@@ -407,9 +415,9 @@ Basic search across coins, protocols, and news.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `q` | string | — | Search query |
+| `q` | string | - | Search query |
 | `limit` | number | `10` | Max results |
-| `type` | string[] | — | Filter by type: `coin`, `protocol`, `news` |
+| `type` | string[] | - | Filter by type: `coin`, `protocol`, `news` |
 
 ### `GET /api/search/smart`
 
@@ -417,7 +425,7 @@ AI-powered semantic search with intent classification.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `q` | string | — | Natural language query |
+| `q` | string | - | Natural language query |
 | `limit` | number | `10` | Max results |
 | `threshold` | number | `0.7` | Similarity threshold (0-1) |
 
@@ -441,7 +449,7 @@ Autocomplete suggestions.
 
 ## Bitcoin
 
-23 endpoints for Bitcoin network data, on-chain analytics, and market models.
+Endpoints for Bitcoin network data, on-chain analytics, and market models.
 
 ### `GET /api/bitcoin/overview`
 
@@ -484,7 +492,7 @@ Address balance and transaction history.
 
 | Parameter | Type | Description |
 |---|---|---|
-| `address` | path | Bitcoin address (26–90 characters) |
+| `address` | path | Bitcoin address (26-90 characters) |
 
 ### `GET /api/bitcoin/tx/:txid`
 
@@ -538,7 +546,7 @@ Rainbow chart price bands with current band classification (e.g., "Accumulate", 
 
 ### `GET /api/bitcoin/hodl-waves`
 
-HODL waves — UTXO age distribution showing holder behavior across time bands.
+HODL waves - UTXO age distribution showing holder behavior across time bands.
 
 ### `GET /api/bitcoin/exchange-balance`
 
@@ -564,7 +572,7 @@ Legacy endpoint. Latest block height.
 
 ## CEX (Centralized Exchanges)
 
-11 endpoints for centralized exchange data from Binance.
+Endpoints for centralized exchange data from Binance.
 
 ### `GET /api/cex/tickers`
 
@@ -572,7 +580,7 @@ All 24h tickers sorted by quote volume.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `quote` | string | — | Filter by quote asset (`USDT`, `BTC`, `ETH`) |
+| `quote` | string | - | Filter by quote asset (`USDT`, `BTC`, `ETH`) |
 | `limit` | number | `100` | Max results (max 500) |
 
 ### `GET /api/cex/ticker/:symbol`
@@ -597,7 +605,7 @@ All current prices.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `quote` | string | — | Filter by quote asset |
+| `quote` | string | - | Filter by quote asset |
 | `limit` | number | `200` | Max results (max 2000) |
 
 ### `GET /api/cex/orderbook/:symbol`
@@ -606,7 +614,7 @@ Order book depth (bids + asks).
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `symbol` | path | — | Trading pair |
+| `symbol` | path | - | Trading pair |
 | `limit` | number | `20` | Depth levels (max 1000) |
 
 ### `GET /api/cex/trades/:symbol`
@@ -615,7 +623,7 @@ Recent trades with price, quantity, time, and side.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `symbol` | path | — | Trading pair |
+| `symbol` | path | - | Trading pair |
 | `limit` | number | `50` | Number of trades (max 1000) |
 
 ### `GET /api/cex/klines/:symbol`
@@ -624,7 +632,7 @@ Candlestick / OHLCV data.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `symbol` | path | — | Trading pair |
+| `symbol` | path | - | Trading pair |
 | `interval` | string | `1h` | Candle interval (e.g., `1m`, `5m`, `15m`, `1h`, `4h`, `1d`) |
 | `limit` | number | `100` | Number of candles (max 1000) |
 
@@ -634,7 +642,7 @@ Available trading pairs from exchange info.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `quote` | string | — | Filter by quote asset |
+| `quote` | string | - | Filter by quote asset |
 | `status` | string | `TRADING` | Filter by status |
 
 ### `GET /api/cex/book-ticker`
@@ -666,7 +674,7 @@ Lightweight 24h ticker (faster response than full ticker).
 
 ## Derivatives
 
-6 endpoints for derivatives data from CoinGlass. Feeds the anomaly detection engine.
+Endpoints for derivatives data from CoinGlass. Feeds the anomaly detection engine.
 
 ### `GET /api/derivatives/funding`
 
@@ -710,14 +718,14 @@ Long/short ratio history for a symbol.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `symbol` | path | — | Uppercase symbol |
+| `symbol` | path | - | Uppercase symbol |
 | `interval` | string | `h1` | Time interval |
 
 ---
 
 ## Perpetuals
 
-19 endpoints for cross-exchange perpetual futures data (Bybit, OKX, Hyperliquid, dYdX, Deribit).
+Endpoints for cross-exchange perpetual futures data (Bybit, OKX, Hyperliquid, dYdX, Deribit).
 
 ### `GET /api/perps/overview`
 
@@ -787,8 +795,8 @@ Candlestick data from a specific exchange.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `exchange` | path | — | `bybit`, `okx`, or `dydx` |
-| `symbol` | path | — | Uppercase symbol |
+| `exchange` | path | - | `bybit`, `okx`, or `dydx` |
+| `symbol` | path | - | Uppercase symbol |
 | `interval` | string | `60` | Candle interval |
 | `limit` | number | `100` | Number of candles |
 
@@ -840,7 +848,7 @@ Deribit available currencies.
 
 ## DEX
 
-9 endpoints for decentralized exchange pool data from GeckoTerminal.
+Endpoints for decentralized exchange pool data from GeckoTerminal.
 
 ### `GET /api/dex/networks`
 
@@ -884,8 +892,8 @@ Pool OHLCV candle data.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `network` | path | — | Chain slug |
-| `address` | path | — | Pool contract address (hex) |
+| `network` | path | - | Chain slug |
+| `address` | path | - | Pool contract address (hex) |
 | `timeframe` | string | `hour` | Candle timeframe |
 | `limit` | number | `100` | Max candles (max 1000) |
 
@@ -910,15 +918,11 @@ Search pools by query.
 
 ## Solana
 
-18 endpoints for Solana ecosystem data including DeFi, staking, NFTs, and on-chain analytics.
+Endpoints for Solana ecosystem data including DeFi, staking, NFTs, and on-chain analytics.
 
 ### `GET /api/solana/overview`
 
 Solana ecosystem overview: SOL price, TPS, slot height, staking stats, DeFi TVL.
-
-### `GET /api/solana/price`
-
-SOL price from CoinGecko in USD, BTC, and ETH.
 
 ### `GET /api/solana/tps`
 
@@ -932,31 +936,6 @@ Active validators sorted by stake.
 |---|---|---|---|
 | `limit` | number | `30` | Max results (max 200) |
 
-### `GET /api/solana/balance/:address`
-
-SOL balance for a wallet address.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `address` | path | Solana wallet address |
-
-### `GET /api/solana/tokens/:address`
-
-SPL token holdings for a wallet.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `address` | path | Solana wallet address |
-
-### `GET /api/solana/transactions/:address`
-
-Recent transactions for a wallet.
-
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| `address` | path | — | Solana wallet address |
-| `limit` | number | `10` | Max results (max 50) |
-
 ### `GET /api/solana/token/:mint`
 
 Token metadata by mint address (via Helius).
@@ -964,34 +943,6 @@ Token metadata by mint address (via Helius).
 | Parameter | Type | Description |
 |---|---|---|
 | `mint` | path | SPL token mint address |
-
-### `GET /api/solana/tx/:sig`
-
-Transaction detail by signature.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `sig` | path | Transaction signature |
-
-### `GET /api/solana/defi/tvl`
-
-Solana DeFi total value locked chart from DeFiLlama.
-
-### `GET /api/solana/defi/protocols`
-
-Top DeFi protocols on Solana.
-
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| `limit` | number | `20` | Max results (max 100) |
-
-### `GET /api/solana/defi/yields`
-
-Top yield pools on Solana (>$100K TVL).
-
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| `limit` | number | `20` | Max results (max 100) |
 
 ### `GET /api/solana/nft/collections`
 
@@ -1001,242 +952,15 @@ Top Solana NFT collections from CoinGecko.
 
 SOL supply distribution: circulating, staked, locked, burned.
 
-### `GET /api/solana/epoch`
-
-Current epoch info: progress percentage, remaining time, slot data.
-
-### `GET /api/solana/health`
-
-Cluster health and recent block production stats.
-
-### `GET /api/solana/fees`
-
-Recent fee statistics.
-
 ### `GET /api/solana/staking`
 
 Staking overview: total staked SOL, active validators, APY, stake distribution.
 
 ---
 
-## Analytics
-
-28 endpoints for market analytics, DeFi analytics, and AI-powered analysis.
-
-### `GET /api/analytics/market`
-
-Full market overview: global stats, trending, fear/greed index, DeFi TVL.
-
-### `GET /api/analytics/market/movers`
-
-Top gainers and losers (24h).
-
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| `limit` | number | `10` | Max results (max 50) |
-
-### `GET /api/analytics/market/categories`
-
-Market categories with market cap and change data.
-
-### `GET /api/analytics/coin/:id`
-
-Deep coin analysis: price, supply, market data, description.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `id` | path | CoinGecko coin ID (e.g., `bitcoin`) |
-
-### `GET /api/analytics/coin/:id/chart`
-
-Price and volume chart data.
-
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| `id` | path | — | CoinGecko coin ID |
-| `days` | number | `30` | Chart duration (1–365) |
-| `interval` | string | `daily` | Data interval |
-
-### `GET /api/analytics/coin/:id/ohlc`
-
-OHLC candlestick data.
-
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| `id` | path | — | CoinGecko coin ID |
-| `days` | number | `30` | Chart duration |
-
-### `GET /api/analytics/coins`
-
-Paginated coin listings.
-
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| `page` | number | `1` | Page number |
-| `perPage` | number | `100` | Results per page (1–250) |
-| `order` | string | `market_cap_desc` | Sort order |
-| `sparkline` | boolean | `false` | Include 7-day sparkline |
-
-### `GET /api/analytics/exchanges`
-
-Exchange listings with trust scores.
-
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| `page` | number | `1` | Page number |
-| `perPage` | number | `50` | Results per page (max 100) |
-
-### `GET /api/analytics/exchanges/:id`
-
-Single exchange detail.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `id` | path | Exchange ID |
-
-### `GET /api/analytics/exchanges/:id/tickers`
-
-Exchange tickers.
-
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| `id` | path | — | Exchange ID |
-| `page` | number | `1` | Page number |
-
-### `GET /api/analytics/defi`
-
-DeFi overview: TVL, chain breakdown, top protocols, top yields.
-
-### `GET /api/analytics/defi/yields`
-
-DeFi yield pools sorted by APY (>$1M TVL).
-
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| `limit` | number | `50` | Max results (max 200) |
-
-### `GET /api/analytics/defi/protocols`
-
-Top DeFi protocols by TVL.
-
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| `limit` | number | `50` | Max results (max 200) |
-
-### `GET /api/analytics/defi/chains`
-
-Chain TVLs from DeFiLlama.
-
-### `GET /api/analytics/defi/stablecoins`
-
-Top stablecoins by market cap.
-
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| `limit` | number | `20` | Max results (max 100) |
-
-### `GET /api/analytics/defi/protocol/:name`
-
-Single protocol detail with TVL chart.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `name` | path | Protocol slug |
-
-### `GET /api/analytics/defi/bridges`
-
-Cross-chain bridge data.
-
-### `GET /api/analytics/defi/volumes/dex`
-
-DEX volume aggregation.
-
-### `GET /api/analytics/global`
-
-Global market stats from CoinGecko.
-
-### `GET /api/analytics/trending`
-
-Trending coins.
-
-### `GET /api/analytics/search`
-
-Search coins by query.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `q` | query | Search term (required) |
-
-### `GET /api/analytics/categories`
-
-All CoinGecko categories.
-
-### `GET /api/analytics/category/:id`
-
-Coins in a specific category.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `id` | path | Category ID |
-
-### `GET /api/analytics/coin/:id/tickers`
-
-Coin tickers (exchange listings).
-
-| Parameter | Type | Description |
-|---|---|---|
-| `id` | path | CoinGecko coin ID |
-
-### `POST /api/analytics/ai/analyze`
-
-AI-powered coin analysis combining market data with LLM analysis.
-
-**Request body:**
-```json
-{
-  "coinId": "bitcoin",
-  "question": "Is this a good entry point?"
-}
-```
-
-### `POST /api/analytics/ai/report`
-
-AI market report for multiple coins.
-
-**Request body:**
-```json
-{
-  "coinIds": ["bitcoin", "ethereum", "solana"],
-  "format": "comparison"
-}
-```
-
-| Field | Type | Description |
-|---|---|---|
-| `coinIds` | string[] | 1–10 CoinGecko coin IDs |
-| `format` | string | `summary`, `detailed`, or `comparison` |
-
-### `POST /api/analytics/ai/sentiment`
-
-AI sentiment analysis for a coin.
-
-**Request body:**
-```json
-{
-  "coinId": "ethereum",
-  "context": "ETH ETF approval"
-}
-```
-
-### `GET /api/analytics/ai/providers`
-
-List configured AI providers and their status.
-
----
-
 ## Whales
 
-6 endpoints for whale transaction tracking via Whale Alert.
+Endpoints for whale transaction tracking via Whale Alert.
 
 ### `GET /api/whales/transactions`
 
@@ -1246,31 +970,7 @@ Large cryptocurrency transactions.
 |---|---|---|---|
 | `limit` | number | `20` | Max results (max 100) |
 | `min_value` | number | `500000` | Minimum USD value |
-| `cursor` | string | — | Pagination cursor |
-
-### `GET /api/whales/status`
-
-Whale Alert API status and connectivity.
-
-### `GET /api/whales/alerts/recent`
-
-Recent whale alerts from the in-memory buffer.
-
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| `limit` | number | `10` | Max results (max 50) |
-
-### `GET /api/whales/alerts/stats`
-
-Alert statistics: count by severity and type.
-
-### `GET /api/whales/top-holders/:id`
-
-Top holder distribution tiers (estimated).
-
-| Parameter | Type | Description |
-|---|---|---|
-| `id` | path | CoinGecko coin ID |
+| `cursor` | string | - | Pagination cursor |
 
 ### `GET /api/whales/exchange-flows`
 
@@ -1280,23 +980,7 @@ Exchange inflow/outflow analysis estimated from Whale Alert data.
 
 ## Staking
 
-6 endpoints for staking yields and validator data.
-
-### `GET /api/staking/rates`
-
-Top staking assets by market cap with reward rates.
-
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| `limit` | number | `20` | Max results (max 100) |
-
-### `GET /api/staking/rate/:id`
-
-Staking details for a specific asset.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `id` | path | CoinGecko coin ID |
+Endpoints for staking yields and validator data.
 
 ### `GET /api/staking/validators/:chain`
 
@@ -1310,23 +994,9 @@ Validator list for a chain (currently supports `solana`).
 
 Staking overview: top assets, total staked value.
 
-### `GET /api/staking/eth`
-
-Ethereum staking overview: validator count, total staked ETH, APR, entry queue.
-
-### `GET /api/staking/sol`
-
-Solana staking overview: validators, total staked SOL, APY.
-
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| `limit` | number | `30` | Max validators (max 200) |
-
----
-
 ## Governance
 
-7 endpoints for on-chain governance data from Snapshot.
+Endpoints for on-chain governance data from Snapshot.
 
 ### `GET /api/governance/spaces`
 
@@ -1350,17 +1020,9 @@ Proposals for a governance space.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `space` | path | — | Space ID |
+| `space` | path | - | Space ID |
 | `limit` | number | `10` | Max results (max 50) |
-| `state` | string | — | Filter: `active`, `closed`, or `pending` |
-
-### `GET /api/governance/proposal/:id`
-
-Full proposal detail: title, body, choices, scores, quorum.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `id` | path | Proposal ID |
+| `state` | string | - | Filter: `active`, `closed`, or `pending` |
 
 ### `GET /api/governance/votes/:proposal`
 
@@ -1368,38 +1030,20 @@ Votes on a specific proposal.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `proposal` | path | — | Proposal ID |
+| `proposal` | path | - | Proposal ID |
 | `limit` | number | `20` | Max results (max 100) |
 
 ### `GET /api/governance/active`
 
 All currently active proposals across popular governance spaces.
 
-### `GET /api/governance/leaderboard`
-
-Top governance spaces by followers.
-
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| `limit` | number | `10` | Max results (max 50) |
-
----
-
 ## NFT
 
-5 endpoints for NFT collection data from CoinGecko.
+Endpoints for NFT collection data from CoinGecko.
 
 ### `GET /api/nft/trending`
 
 Trending NFTs across marketplaces.
-
-### `GET /api/nft/collections`
-
-Top NFT collections by market cap.
-
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| `limit` | number | `20` | Max results (max 100) |
 
 ### `GET /api/nft/collection/:id`
 
@@ -1409,31 +1053,13 @@ Collection detail: floor price, volume, owners, supply.
 |---|---|---|
 | `id` | path | CoinGecko NFT collection ID |
 
-### `GET /api/nft/categories`
-
-NFT categories and chains.
-
-### `GET /api/nft/market-overview`
-
-NFT market overview: total market cap, volume, floor prices for top collections.
-
----
-
 ## Macro
 
-8 endpoints for macroeconomic data from Yahoo Finance and other sources.
+Endpoints for macroeconomic data from Yahoo Finance and other sources.
 
 ### `GET /api/macro/dxy`
 
 US Dollar Index (DXY) price and change.
-
-### `GET /api/macro/rates`
-
-US Treasury rates: 2Y, 10Y, 30Y yields and fed funds rate.
-
-### `GET /api/macro/gold`
-
-Gold price (XAU/USD).
 
 ### `GET /api/macro/vix`
 
@@ -1443,74 +1069,21 @@ CBOE Volatility Index (VIX).
 
 Full macro overview combining DXY, rates, gold, VIX, with correlation commentary.
 
-### `GET /api/macro/m2`
-
-M2 money supply data.
-
-### `GET /api/macro/inflation`
-
-CPI and inflation data.
-
-### `GET /api/macro/correlation`
-
-Crypto vs macroeconomic correlation analysis.
-
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| `asset` | string | `bitcoin` | Crypto asset to correlate |
-| `days` | number | `90` | Lookback period (max 365) |
-
----
-
 ## ETF
 
-6 endpoints for crypto ETF data, flows, and market impact.
-
-### `GET /api/etf/bitcoin`
-
-Bitcoin spot ETF overview: all ETFs with AUM, daily flows, price, premium/discount.
-
-### `GET /api/etf/ethereum`
-
-Ethereum spot ETF overview.
-
-### `GET /api/etf/flows`
-
-ETF flow history (daily inflows/outflows).
-
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| `days` | number | `30` | Lookback period (max 365) |
+Endpoints for crypto ETF data, flows, and market impact.
 
 ### `GET /api/etf/overview`
 
 Combined BTC + ETH ETF dashboard.
 
-### `GET /api/etf/comparison`
-
-ETF comparison: AUM, expense ratio, volume, issuer.
-
-### `GET /api/etf/impact`
-
-ETF market impact analysis: % of supply held by ETFs, buying pressure metrics.
-
----
-
 ## Gas
 
-8 endpoints for multi-chain gas prices.
+Endpoints for multi-chain gas prices.
 
 ### `GET /api/gas/ethereum`
 
 Ethereum gas prices (fast, standard, safe) from Etherscan.
-
-### `GET /api/gas/ethereum/history`
-
-Gas price history.
-
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| `days` | number | `7` | Lookback period (max 90) |
 
 ### `GET /api/gas/bsc`
 
@@ -1534,13 +1107,13 @@ Base gas oracle.
 
 ### `GET /api/gas/overview`
 
-Multi-chain gas overview — all networks in a single response.
+Multi-chain gas overview - all networks in a single response.
 
 ---
 
 ## Security
 
-7 endpoints for token, wallet, and dApp security analysis via GoPlus.
+Endpoints for token, wallet, and dApp security analysis via GoPlus.
 
 ### `GET /api/security/token/:chain/:address`
 
@@ -1560,14 +1133,6 @@ Token approval security check for risky approvals.
 | `chain` | path | Chain name |
 | `address` | path | Wallet address |
 
-### `GET /api/security/malicious/:address`
-
-Malicious address detection.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `address` | path | Wallet address to check |
-
 ### `GET /api/security/nft/:chain/:address`
 
 NFT security check.
@@ -1577,31 +1142,9 @@ NFT security check.
 | `chain` | path | Chain name |
 | `address` | path | NFT contract address |
 
-### `GET /api/security/dapp/:url`
-
-dApp security check.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `url` | query | dApp URL (required) |
-
-### `GET /api/security/phishing/:url`
-
-Phishing site detection.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `url` | query | URL to check |
-
-### `GET /api/security/overview`
-
-Security overview: supported chains and audit capabilities.
-
----
-
 ## Layer 2
 
-3 endpoints for Layer 2 scaling data from L2Beat.
+Endpoints for Layer 2 scaling data from L2Beat.
 
 ### `GET /api/l2/summary`
 
@@ -1627,7 +1170,7 @@ Transaction activity and TPS across L2s with 7-day history.
 
 ## Portfolio
 
-10 endpoints for portfolio analysis, optimization, backtesting, and risk assessment.
+Endpoints for portfolio analysis, optimization, backtesting, and risk assessment.
 
 ### `POST /api/portfolio/value`
 
@@ -1688,7 +1231,7 @@ Portfolio optimization suggestions using risk-parity blending.
 | Field | Type | Default | Description |
 |---|---|---|---|
 | `riskTolerance` | string | `moderate` | `conservative`, `moderate`, or `aggressive` |
-| `targetReturn` | number | — | Optional target annual return % |
+| `targetReturn` | number | - | Optional target annual return % |
 
 ### `POST /api/portfolio/risk`
 
@@ -1708,8 +1251,8 @@ Asset correlation matrix (N×N Pearson correlation with strongest pairs highligh
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `coinIds` | string[] | — | 2–20 CoinGecko coin IDs |
-| `days` | number | `90` | Lookback period (7–365) |
+| `coinIds` | string[] | - | 2-20 CoinGecko coin IDs |
+| `days` | number | `90` | Lookback period (7-365) |
 
 ### `POST /api/portfolio/backtest`
 
@@ -1730,7 +1273,7 @@ Historical portfolio backtest with optional rebalancing.
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `days` | number | `90` | Backtest period (7–365) |
+| `days` | number | `90` | Backtest period (7-365) |
 | `rebalanceFrequency` | string | `none` | `daily`, `weekly`, `monthly`, or `none` |
 | `initialInvestment` | number | `10000` | Starting investment in USD |
 
@@ -1746,7 +1289,7 @@ Volatility and risk metrics for a single coin.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `id` | path | — | CoinGecko coin ID |
+| `id` | path | - | CoinGecko coin ID |
 | `days` | number | `90` | Lookback period (max 365) |
 | `vs` | string | `usd` | Quote currency |
 
@@ -1762,7 +1305,7 @@ Auto-detect portfolio from an Ethereum wallet address.
 
 ## Agents
 
-9 endpoints for AI agent management, execution, and orchestration.
+Endpoints for AI agent management, execution, and orchestration.
 
 ### `GET /api/agents`
 
@@ -1786,7 +1329,7 @@ AI-powered agent discovery using semantic/keyword matching.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `q` | query | — | Natural language query (required) |
+| `q` | query | - | Natural language query (required) |
 | `limit` | number | `5` | Max results (max 10) |
 
 ### `GET /api/agents/:id`
@@ -1852,7 +1395,7 @@ Multi-agent orchestration: plan → execute → synthesize.
 
 ## Calendar
 
-7 endpoints for crypto events from CoinMarketCal and CoinPaprika.
+Endpoints for crypto events from CoinMarketCal and CoinPaprika.
 
 ### `GET /api/calendar/events`
 
@@ -1870,7 +1413,7 @@ Events for a specific coin.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `symbol` | path | — | Coin symbol |
+| `symbol` | path | - | Coin symbol |
 | `page` | number | `1` | Page number |
 | `max` | number | `25` | Results per page (max 100) |
 
@@ -1884,7 +1427,7 @@ Events by category.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `id` | path | — | Category ID (number) |
+| `id` | path | - | Category ID (number) |
 | `page` | number | `1` | Page number |
 | `max` | number | `25` | Results per page (max 100) |
 
@@ -1912,7 +1455,7 @@ Aggregated events from all sources.
 
 ## Oracles
 
-7 endpoints for oracle price feed data from Chainlink, Pyth, and DIA.
+Endpoints for oracle price feed data from Chainlink, Pyth, and DIA.
 
 ### `GET /api/oracles/chainlink/feeds`
 
@@ -1961,7 +1504,7 @@ Pyth latest prices for given feed IDs.
 
 ## Unlocks
 
-11 endpoints for token unlock schedules and emission tracking.
+Endpoints for token unlock schedules and emission tracking.
 
 ### `GET /api/unlocks/upcoming`
 
@@ -1969,7 +1512,7 @@ Upcoming token unlocks.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `days` | number | `30` | Lookahead period (1–365) |
+| `days` | number | `30` | Lookahead period (1-365) |
 
 ### `GET /api/unlocks/token/:symbol`
 
@@ -1985,7 +1528,7 @@ Calendar view of token unlocks.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `days` | number | `90` | Lookahead period (1–365) |
+| `days` | number | `90` | Lookahead period (1-365) |
 
 ### `GET /api/unlocks/large`
 
@@ -1994,7 +1537,7 @@ Large unlocks above a USD threshold.
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `threshold` | number | `10000000` | Minimum USD value (min $100K) |
-| `days` | number | `90` | Lookahead period (1–365) |
+| `days` | number | `90` | Lookahead period (1-365) |
 
 ### `GET /api/unlocks/impact/:symbol`
 
@@ -2010,7 +1553,7 @@ Upcoming cliff unlocks.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `days` | number | `90` | Lookahead period (1–365) |
+| `days` | number | `90` | Lookahead period (1-365) |
 
 ### `GET /api/unlocks/vesting/:symbol`
 
@@ -2048,7 +1591,7 @@ List of all tracked major protocol emissions.
 
 ## Social
 
-18 endpoints for social media metrics, sentiment, and developer activity.
+Endpoints for social media metrics, sentiment, and developer activity.
 
 ### `GET /api/social/stats/:symbol`
 
@@ -2072,7 +1615,7 @@ Social volume (mention count) over time.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `symbol` | path | — | Token symbol |
+| `symbol` | path | - | Token symbol |
 | `days` | number | `30` | Lookback period (max 90) |
 
 ### `GET /api/social/sentiment/:symbol`
@@ -2089,7 +1632,7 @@ Top social influencers for a coin.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `symbol` | path | — | Token symbol |
+| `symbol` | path | - | Token symbol |
 | `limit` | number | `20` | Max results (max 50) |
 
 ### `GET /api/social/reddit/:symbol`
@@ -2114,7 +1657,7 @@ Social vs price correlation analysis.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `symbol` | query | — | Token symbol (required) |
+| `symbol` | query | - | Token symbol (required) |
 | `days` | number | `30` | Lookback period (max 90) |
 
 ### `GET /api/social/profile/:id`
@@ -2164,7 +1707,7 @@ LunarCrush social feed for a coin.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `symbol` | path | — | Token symbol |
+| `symbol` | path | - | Token symbol |
 | `limit` | number | `20` | Max results (max 50) |
 
 ### `GET /api/social/lunar/:symbol`
@@ -2181,7 +1724,7 @@ CryptoCompare social history.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `coinId` | path | — | CryptoCompare coin ID (number) |
+| `coinId` | path | - | CryptoCompare coin ID (number) |
 | `limit` | number | `30` | Data points (max 365) |
 
 ### `GET /api/social/cc/:coinId`
@@ -2200,7 +1743,7 @@ Aggregate social dashboard combining all social data sources.
 
 ## DePIN
 
-5 endpoints for Decentralized Physical Infrastructure Network data.
+Endpoints for Decentralized Physical Infrastructure Network data.
 
 ### `GET /api/depin/projects`
 
@@ -2234,7 +1777,7 @@ Projects by category.
 
 ## Exchanges
 
-16 endpoints for exchange data from CoinCap, Bybit, OKX, and Deribit.
+Endpoints for exchange data from CoinCap, Bybit, OKX, and Deribit.
 
 ### `GET /api/exchanges/list`
 
@@ -2323,7 +1866,7 @@ OKX mark prices.
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `type` | string | `SWAP` | Instrument type |
-| `instId` | string | — | Optional instrument filter |
+| `instId` | string | - | Optional instrument filter |
 
 ### `GET /api/exchanges/bybit/spot`
 
@@ -2357,7 +1900,7 @@ Single exchange detail from CoinCap.
 
 ## Aggregate
 
-7 endpoints for multi-source data aggregation (CoinGecko, CoinPaprika, CoinCap).
+Endpoints for multi-source data aggregation (CoinGecko, CoinPaprika, CoinCap).
 
 ### `GET /api/aggregate/prices/:ids`
 
@@ -2393,7 +1936,7 @@ CoinCap price history.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `id` | path | — | CoinCap asset ID |
+| `id` | path | - | CoinCap asset ID |
 | `interval` | string | `h1` | Data interval |
 
 ### `GET /api/aggregate/top-movers`
@@ -2412,7 +1955,7 @@ Full market dashboard: global stats, fear/greed, trending, top coins, top chains
 
 ## Research
 
-18 endpoints for deep asset research using Messari and CryptoCompare.
+Endpoints for deep asset research using Messari and CryptoCompare.
 
 ### `GET /api/research/assets`
 
@@ -2497,7 +2040,7 @@ Top exchanges for a symbol.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `symbol` | path | — | Token symbol (auto-uppercased) |
+| `symbol` | path | - | Token symbol (auto-uppercased) |
 | `limit` | number | `20` | Max results (max 50) |
 
 ### `GET /api/research/price`
@@ -2524,7 +2067,7 @@ Daily OHLCV candles from CryptoCompare.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `symbol` | path | — | Token symbol (auto-uppercased) |
+| `symbol` | path | - | Token symbol (auto-uppercased) |
 | `vs` | string | `USD` | Quote currency |
 | `limit` | number | `30` | Number of candles (max 365) |
 
@@ -2534,7 +2077,7 @@ Hourly OHLCV candles from CryptoCompare.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `symbol` | path | — | Token symbol (auto-uppercased) |
+| `symbol` | path | - | Token symbol (auto-uppercased) |
 | `vs` | string | `USD` | Quote currency |
 | `limit` | number | `24` | Number of candles (max 168) |
 
@@ -2561,163 +2104,9 @@ Search assets via Messari.
 
 ---
 
-## Ecosystem
-
-18 endpoints for the agent ecosystem — autonomous trading organisms with skills, lineage, and interactions.
-
-### `GET /api/ecosystem`
-
-Ecosystem overview and aggregate statistics.
-
-### `GET /api/ecosystem/organisms`
-
-List all organisms (paginated, filterable).
-
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| `sort` | string | `activity` | Sort: `activity`, `pnl`, `winrate`, `elo`, `newest`, `volume` |
-| `status` | string | `active` | Filter: `active`, `dormant`, `extinct`, `all` |
-| `generation` | number | — | Filter by generation |
-| `category` | string | — | Filter by category |
-| `page` | number | `1` | Page number |
-| `limit` | number | `50` | Results per page (max 100) |
-
-### `GET /api/ecosystem/organisms/:id`
-
-Organism detail.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `id` | path | Organism ID |
-
-### `GET /api/ecosystem/organisms/:id/trades`
-
-Organism trade history.
-
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| `id` | path | — | Organism ID |
-| `page` | number | `1` | Page number |
-| `limit` | number | `50` | Results per page (max 100) |
-| `direction` | string | — | Filter: `buy`, `sell`, or `all` |
-
-### `GET /api/ecosystem/organisms/:id/skills`
-
-Organism skill breakdown.
-
-### `GET /api/ecosystem/organisms/:id/lineage`
-
-Ancestor/descendant tree.
-
-### `GET /api/ecosystem/organisms/:id/interactions`
-
-Interaction history.
-
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| `type` | string | — | Filter: `cooperate`, `compete`, `observe`, `compose`, `trade` |
-| `page` | number | `1` | Page number |
-| `limit` | number | `50` | Results per page (max 100) |
-
-### `GET /api/ecosystem/organisms/:id/positions`
-
-Current open positions.
-
-### `GET /api/ecosystem/organisms/:id/holdings`
-
-Investments in/from other agents.
-
-### `GET /api/ecosystem/leaderboard`
-
-Global rankings.
-
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| `category` | string | `overall` | `overall`, `pnl`, `winrate`, `trades`, `elo`, `streak` |
-| `limit` | number | `50` | Max results (max 100) |
-
-### `GET /api/ecosystem/feed`
-
-Real-time activity feed.
-
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| `limit` | number | `50` | Max results (max 100) |
-| `before` | string | — | Pagination cursor |
-| `types` | string | — | Comma-separated event types |
-
-### `GET /api/ecosystem/compositions`
-
-Composition history.
-
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| `page` | number | `1` | Page number |
-| `limit` | number | `50` | Results per page (max 100) |
-
-### `GET /api/ecosystem/skills`
-
-All skills in the ecosystem.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `category` | query | Filter by category (optional) |
-
-### `GET /api/ecosystem/snapshots`
-
-Historical ecosystem snapshots.
-
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| `limit` | number | `100` | Max results (max 500) |
-| `interval` | string | `1h` | `5m`, `15m`, `1h`, or `1d` |
-
-### `GET /api/ecosystem/search`
-
-Search organisms.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `q` | query | Search term (min 2 chars, required) |
-
-### `GET /api/ecosystem/map`
-
-Force-directed graph visualization data.
-
-### `POST /api/ecosystem/organisms/:id/fund`
-
-Fund an organism (SOL deposit).
-
-**Request body:**
-```json
-{
-  "walletAddress": "...",
-  "amountLamports": "1000000000",
-  "txSignature": "..."
-}
-```
-
-### `POST /api/ecosystem/organisms/:id/intervene`
-
-Owner intervention (adjust risk, pause, resume, rebalance, withdraw).
-
-**Request body:**
-```json
-{
-  "action": "adjust_risk",
-  "ownerWallet": "..."
-}
-```
-
-| Field | Type | Description |
-|---|---|---|
-| `action` | string | `adjust_risk`, `pause`, `resume`, `rebalance`, `add_skill_focus`, `withdraw` |
-
----
-
 ## Anomaly Detection
 
-5 endpoints for the real-time anomaly detection engine (Modified Z-Score / MAD-based).
+Endpoints for the real-time anomaly detection engine (Modified Z-Score / MAD-based).
 
 ### `GET /api/anomalies`
 
@@ -2725,9 +2114,9 @@ Recent anomaly events with filtering.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `severity` | string | — | Filter: `info`, `warning`, `critical` |
-| `type` | string | — | Anomaly type filter |
-| `asset` | string | — | Asset name filter (case-insensitive contains) |
+| `severity` | string | - | Filter: `info`, `warning`, `critical` |
+| `type` | string | - | Anomaly type filter |
+| `asset` | string | - | Asset name filter (case-insensitive contains) |
 | `limit` | number | `50` | Max results (max 200) |
 
 ### `GET /api/anomalies/stats`
@@ -2744,7 +2133,7 @@ Current detector configuration (MAD-based z-score method).
 
 ### `GET /api/anomalies/stream`
 
-**Server-Sent Events** — real-time anomaly stream. Events sent by severity with a 30-second keep-alive ping.
+**Server-Sent Events** - real-time anomaly stream. Events sent by severity with a 30-second keep-alive ping.
 
 ```
 GET /api/anomalies/stream
@@ -2761,7 +2150,7 @@ data: {"timestamp":"..."}
 
 ## Export (Admin)
 
-4 endpoints for BigQuery data export. All require admin API key via `X-API-Key` header.
+Endpoints for BigQuery data export. All require admin API key via `X-API-Key` header.
 
 ### `POST /api/admin/export`
 
@@ -2785,51 +2174,708 @@ Fetch a specific export manifest.
 
 ---
 
+---
+
 ## WebSocket Endpoints
 
-### `ws://host/ws/prices`
+Upgrade endpoints (see [WEBSOCKET.md](WEBSOCKET.md) for message formats):
 
-Real-time price updates at 5 Hz (throttled from CoinCap WebSocket upstream).
+| Path | Description |
+|---|---|
+| `ws://host/ws` | Unified endpoint with channel subscriptions: prices, trades, news, alerts, gas |
+| `ws://host/ws/prices` | Real-time price updates (5 Hz throttle, CoinCap upstream) |
+| `ws://host/ws/bitcoin` | Bitcoin blocks, fee changes and mempool updates (Mempool.space) |
+| `ws://host/ws/trades` | Live DEX trades (DexScreener) |
+| `ws://host/ws/alerts` | Anomaly detection alerts |
 
-**Subscribe:**
-```json
-{ "type": "subscribe", "coins": ["bitcoin", "ethereum", "solana"] }
-```
-
-**Message:**
-```json
-{
-  "type": "prices",
-  "data": {
-    "bitcoin": { "price": 95000, "change24h": 2.5 },
-    "ethereum": { "price": 3200, "change24h": -0.8 }
-  },
-  "timestamp": 1709510400000
-}
-```
-
-### `ws://host/ws/bitcoin`
-
-Bitcoin-specific real-time events: new blocks, fee changes, mempool updates from Mempool.space.
-
-### `ws://host/ws/trades`
-
-Live DEX trade stream from DexScreener.
-
-### `ws://host/ws/status`
-
-System health updates with 10-second heartbeat interval.
+`GET /ws/status` is a plain HTTP endpoint that returns connection counts and channel subscription stats.
 
 ---
 
 ## Error Codes
 
-| Code | HTTP | Description |
-|---|---|---|
-| `VALIDATION_ERROR` | 400 | Invalid request parameters |
-| `UNAUTHORIZED` | 401 | Missing or invalid API key |
-| `NOT_FOUND` | 404 | Resource not found |
-| `RATE_LIMITED` | 429 | Too many requests |
-| `UPSTREAM_ERROR` | 502 | Upstream API failure (stale cache may be served) |
-| `QUEUE_FULL` | 503 | AI request queue at capacity |
-| `TIMEOUT` | 504 | Request processing exceeded timeout |
+The `code` field of an error body, with its HTTP status (`src/lib/api-error.ts`):
+
+| HTTP | Codes |
+|---:|---|
+| 400 | `INVALID_REQUEST`, `INVALID_JSON`, `MISSING_PARAMETER`, `INVALID_PARAMETER`, `VALIDATION_FAILED`, `DUPLICATE_ENTRY` |
+| 401 | `UNAUTHORIZED`, `INVALID_API_KEY`, `EXPIRED_API_KEY` |
+| 402 | `PAYMENT_REQUIRED`, `INVALID_PAYMENT`, `INSUFFICIENT_CREDITS` |
+| 403 | `FORBIDDEN` |
+| 404 | `NOT_FOUND` |
+| 405 | `METHOD_NOT_ALLOWED` |
+| 413 | `REQUEST_TOO_LARGE` |
+| 429 | `RATE_LIMIT_EXCEEDED` |
+| 500 | `INTERNAL_ERROR`, `DATABASE_ERROR`, `AI_SERVICE_ERROR`, `CACHE_ERROR`, `STORAGE_ERROR` |
+| 501 | `NOT_IMPLEMENTED` |
+| 502 | `UPSTREAM_ERROR` |
+| 503 | `SERVICE_UNAVAILABLE` |
+| 504 | `TIMEOUT` |
+
+---
+
+## Route index
+
+Every route registered in the code, generated from `src/index.ts` and `src/routes/*.ts` (471 routes in 40 modules, plus the meta endpoints above). Query parameters are the ones the handler reads with `c.req.query(...)`; path parameters are in the path. Descriptions come from the route file headers; a dash means the handler has none.
+
+### Market data (mounted at /api)
+
+| Method | Path | Query parameters | Description |
+|---|---|---|---|
+| GET | `/api/coins` | - | Top coins by market cap |
+| GET | `/api/coin/:id` | - | Coin detail |
+| GET | `/api/price` | - | Simple price lookup |
+| GET | `/api/trending` | - | Trending coins |
+| GET | `/api/global` | - | Global market stats |
+| GET | `/api/search` | - | Search coins |
+| GET | `/api/chart/:id` | - | Price chart data |
+| GET | `/api/ohlc/:id` | - | OHLC candles |
+| GET | `/api/categories` | - | Market categories |
+| GET | `/api/fear-greed` | - | Fear & Greed Index |
+| GET | `/api/dex/search` | `q` | DEX pair search |
+| GET | `/api/gainers` | - | Top 24h gainers |
+| GET | `/api/losers` | - | Top 24h losers |
+| GET | `/api/high-volume` | - | Highest volume coins |
+| GET | `/api/ath-distance` | - | Coins ranked by distance from ATH |
+| GET | `/api/compare` | - | Compare multiple coins side-by-side |
+| GET | `/api/dominance` | - | Dominance chart (BTC, ETH, etc.) |
+| GET | `/api/paprika/global` | - | CoinPaprika global market data |
+| GET | `/api/paprika/tickers` | - | CoinPaprika tickers |
+| GET | `/api/coincap/assets` | - | CoinCap asset rankings |
+| GET | `/api/coincap/history/:id` | - | CoinCap price history |
+| GET | `/api/market-overview` | - | Combined multi-source market overview |
+| GET | `/api/coinlore/global` | - | - |
+| GET | `/api/coinlore/tickers` | - | - |
+| GET | `/api/coinlore/coin/:id` | - | - |
+| GET | `/api/coinlore/exchanges` | - | - |
+| GET | `/api/coinlore/coin/:id/markets` | - | - |
+| GET | `/api/coinlore/coin/:id/social` | - | - |
+| GET | `/api/rates` | - | - |
+| GET | `/api/exchanges/coincap` | - | - |
+| GET | `/api/markets` | - | - |
+| GET | `/api/paprika/coin/:id` | - | - |
+| GET | `/api/paprika/coin/:id/ohlcv` | - | - |
+| GET | `/api/paprika/exchanges` | - | - |
+| GET | `/api/paprika/coin/:id/events` | - | - |
+| GET | `/api/dex/pairs/:chain` | - | - |
+| GET | `/api/dex/pair/:chain/:address` | - | - |
+| GET | `/api/btc-exchange-rates` | - | - |
+
+### defi
+
+| Method | Path | Query parameters | Description |
+|---|---|---|---|
+| GET | `/api/defi/protocols` | `category`, `chain`, `limit` | Top DeFi protocols by TVL |
+| GET | `/api/defi/protocol/:slug` | - | Protocol detail + TVL history |
+| GET | `/api/defi/chains` | - | Chain TVL rankings |
+| GET | `/api/defi/chain/:name` | - | Chain TVL history |
+| GET | `/api/defi/yields` | `chain`, `limit`, `min_apy`, `min_tvl`, `project`, `stablecoin` | Top yield opportunities |
+| GET | `/api/defi/stablecoins` | - | Stablecoin market data |
+| GET | `/api/defi/dex-volumes` | - | DEX volume rankings |
+| GET | `/api/defi/fees` | - | Protocol fees & revenue |
+| GET | `/api/defi/bridges` | - | Cross-chain bridges |
+| GET | `/api/defi/raises` | `limit` | Recent funding rounds |
+| GET | `/api/defi/hacks` | `limit` | - |
+| GET | `/api/defi/treasuries` | `limit` | - |
+| GET | `/api/defi/tvl/history` | - | - |
+| GET | `/api/defi/revenue` | `limit` | - |
+| GET | `/api/defi/nft-marketplaces` | - | - |
+| GET | `/api/defi/options-volume` | - | - |
+| GET | `/api/defi/derivatives-volume` | - | - |
+| GET | `/api/defi/defi-liquidations` | - | - |
+
+### news
+
+| Method | Path | Query parameters | Description |
+|---|---|---|---|
+| GET | `/api/news` | `category`, `limit`, `page`, `source` | Latest news |
+| GET | `/api/news/search` | `limit`, `q` | Search news |
+| GET | `/api/news/bitcoin` | `limit` | Bitcoin news |
+| GET | `/api/news/defi` | `limit` | DeFi news |
+| GET | `/api/news/breaking` | `limit` | Breaking news (last 2h) |
+| GET | `/api/news/trending` | `limit` | Trending topics |
+| GET | `/api/news/sources` | - | Available sources |
+| GET | `/api/news/ethereum` | `limit` | Ethereum news |
+| GET | `/api/news/nft` | `limit` | NFT news |
+| GET | `/api/news/regulation` | `limit` | Regulation news |
+| GET | `/api/news/altcoins` | `limit` | Altcoin news |
+| GET | `/api/news/layer2` | `limit` | Layer 2 news |
+| GET | `/api/news/mining` | `limit` | Mining news |
+| GET | `/api/news/stablecoins` | `limit` | Stablecoin news |
+| GET | `/api/news/exchange` | `limit` | Exchange news |
+| GET | `/api/news/categories` | - | - |
+| GET | `/api/news/homepage` | `breaking`, `latest`, `trending` | - |
+| GET | `/api/news/category/:cat` | `limit` | Dynamic category news |
+
+### onchain
+
+| Method | Path | Query parameters | Description |
+|---|---|---|---|
+| GET | `/api/onchain/gas` | - | Multi-chain gas prices |
+| GET | `/api/onchain/bitcoin/fees` | - | Bitcoin fee estimates |
+| GET | `/api/onchain/bitcoin/stats` | - | Bitcoin network stats |
+| GET | `/api/onchain/token/:address` | - | Token info by address (DexScreener) |
+| GET | `/api/onchain/prices` | `coins` | Multi-chain token prices (DeFiLlama) |
+| GET | `/api/onchain/bitcoin/overview` | - | Combined Bitcoin overview |
+| GET | `/api/onchain/tvl` | `limit` | Cross-chain TVL summary |
+| GET | `/api/onchain/tvl/:chain` | - | Single chain TVL history |
+| GET | `/api/onchain/stablecoins` | - | Stablecoin on-chain data |
+| GET | `/api/onchain/bridges` | - | Bridge volume data |
+| GET | `/api/onchain/dex-volume` | - | On-chain DEX volumes |
+| GET | `/api/onchain/bitcoin/mempool` | - | - |
+| GET | `/api/onchain/bitcoin/blocks` | `limit` | - |
+| GET | `/api/onchain/bitcoin/difficulty` | - | - |
+| GET | `/api/onchain/bitcoin/lightning` | - | - |
+| GET | `/api/onchain/bitcoin/miners` | `period` | - |
+| GET | `/api/onchain/bitcoin/address/:addr` | - | - |
+| GET | `/api/onchain/bitcoin/network` | - | - |
+| GET | `/api/onchain/bitcoin/difficulty-raw` | - | - |
+| GET | `/api/onchain/bitcoin/block-count` | - | - |
+| GET | `/api/onchain/bitcoin/latest-block` | - | - |
+| GET | `/api/onchain/bitcoin/price-chart` | - | - |
+| GET | `/api/onchain/bitcoin/hashrate-history` | `period` | - |
+| GET | `/api/onchain/eth/supply` | - | - |
+| GET | `/api/onchain/eth/price` | - | - |
+| GET | `/api/onchain/erc20/holders/:address` | - | - |
+
+### ai
+
+| Method | Path | Query parameters | Description |
+|---|---|---|---|
+| GET | `/api/ai/sentiment/:coin` | - | AI sentiment analysis for a coin |
+| GET | `/api/ai/digest` | - | Daily market digest |
+| GET | `/api/ai/signals` | - | AI trading signal scan |
+| POST | `/api/ai/ask` | - | Ask anything about crypto |
+| GET | `/api/ai/providers` | - | List configured AI providers |
+| GET | `/api/ai/compare` | `ids` | AI side-by-side coin comparison |
+| GET | `/api/ai/explain/:topic` | `level` | AI crypto concept explainer |
+| GET | `/api/ai/risk/:protocol` | - | AI DeFi risk assessment |
+| GET | `/api/ai/yield-analysis` | - | AI yield opportunity analysis |
+| GET | `/api/ai/portfolio-review` | `holdings` | AI portfolio allocation review |
+| GET | `/api/ai/whale-alert` | - | AI whale activity analysis |
+| GET | `/api/ai/narrative` | - | AI narrative/trend analysis |
+| GET | `/api/ai/fear-greed-explain` | - | AI Fear & Greed interpretation |
+| GET | `/api/ai/chain-compare` | `chains` | AI chain comparison |
+| GET | `/api/ai/stablecoin-risk` | - | AI stablecoin risk analysis |
+| GET | `/api/ai/defi-overview` | - | AI DeFi market overview |
+| GET | `/api/ai/market-regime` | - | AI market regime detection |
+| GET | `/api/ai/correlation` | `ids` | AI correlation analysis |
+| GET | `/api/ai/news-analysis` | - | AI news impact analysis |
+
+### cex
+
+| Method | Path | Query parameters | Description |
+|---|---|---|---|
+| GET | `/api/cex/tickers` | `limit`, `quote` | All 24h tickers (or filter by quote asset) |
+| GET | `/api/cex/ticker/:symbol` | - | 24h ticker for a symbol (e.g. BTCUSDT) |
+| GET | `/api/cex/price/:symbol` | - | Current price for a symbol |
+| GET | `/api/cex/prices` | `limit`, `quote` | All current prices |
+| GET | `/api/cex/orderbook/:symbol` | `limit` | Order book depth |
+| GET | `/api/cex/trades/:symbol` | `limit` | Recent trades |
+| GET | `/api/cex/klines/:symbol` | `interval`, `limit` | Candlestick/kline data |
+| GET | `/api/cex/pairs` | `quote`, `status` | Available trading pairs |
+| GET | `/api/cex/book-ticker` | `quote`, `symbol` | Best bid/ask for all pairs |
+| GET | `/api/cex/mini-ticker` | `quote` | - |
+| GET | `/api/cex/avg-price/:symbol` | - | - |
+
+### derivatives
+
+| Method | Path | Query parameters | Description |
+|---|---|---|---|
+| GET | `/api/derivatives/funding` | - | Funding rates across exchanges |
+| GET | `/api/derivatives/funding/:symbol` | - | Funding rate for a symbol |
+| GET | `/api/derivatives/oi` | - | Open interest overview |
+| GET | `/api/derivatives/oi/:symbol` | - | OI breakdown by exchange |
+| GET | `/api/derivatives/liquidations` | - | Liquidation data |
+| GET | `/api/derivatives/long-short/:symbol` | - | Long/short ratio history |
+
+### bitcoin
+
+| Method | Path | Query parameters | Description |
+|---|---|---|---|
+| GET | `/api/bitcoin/overview` | - | Bitcoin market + on-chain overview |
+| GET | `/api/bitcoin/price` | - | BTC price from multiple sources |
+| GET | `/api/bitcoin/metrics` | - | On-chain metrics (active addresses, hash rate, etc.) |
+| GET | `/api/bitcoin/mining` | - | Mining statistics (difficulty, hash rate, revenue) |
+| GET | `/api/bitcoin/mempool` | - | Mempool stats (tx count, size, fee estimates) |
+| GET | `/api/bitcoin/fees` | - | Fee estimates by priority |
+| GET | `/api/bitcoin/address/:address` | - | Bitcoin address balance and history |
+| GET | `/api/bitcoin/tx/:txid` | - | Transaction detail |
+| GET | `/api/bitcoin/block/:height` | - | Block detail by height |
+| GET | `/api/bitcoin/blocks/latest` | - | Latest blocks |
+| GET | `/api/bitcoin/halving` | - | Next halving countdown |
+| GET | `/api/bitcoin/supply` | - | Supply breakdown (mined, lost, held) |
+| GET | `/api/bitcoin/utxo-stats` | - | UTXO set statistics |
+| GET | `/api/bitcoin/lightning` | - | Lightning Network statistics |
+| GET | `/api/bitcoin/dominance` | - | BTC dominance chart |
+| GET | `/api/bitcoin/stock-to-flow` | - | Stock-to-flow model data |
+| GET | `/api/bitcoin/rainbow` | - | Rainbow chart price bands |
+| GET | `/api/bitcoin/hodl-waves` | - | HODL waves (UTXO age distribution) |
+| GET | `/api/bitcoin/exchange-balance` | - | BTC on exchanges over time |
+| GET | `/api/bitcoin/whale-holdings` | - | Top BTC holder analysis |
+| GET | `/api/bitcoin/stats` | - | Network stats (legacy) |
+| GET | `/api/bitcoin/difficulty` | - | Difficulty adjustment progress |
+| GET | `/api/bitcoin/block-height` | - | Latest block height |
+
+### analytics
+
+| Method | Path | Query parameters | Description |
+|---|---|---|---|
+| GET | `/api/analytics/market-regime` | - | Current market regime classification |
+| GET | `/api/analytics/sector-performance` | `limit` | Sector/category performance |
+| GET | `/api/analytics/correlation-matrix` | `days`, `limit` | Top coin correlation matrix |
+| GET | `/api/analytics/volatility-ranking` | `days`, `limit`, `order` | Coins ranked by volatility |
+| GET | `/api/analytics/momentum-scanner` | `limit` | Momentum signal scanner |
+| GET | `/api/analytics/value-metrics` | `limit` | Value metrics (NVT proxies, etc.) |
+| GET | `/api/analytics/seasonality/:id` | - | Monthly/daily seasonality patterns |
+| GET | `/api/analytics/sharpe-ranking` | `days`, `limit` | Coins ranked by Sharpe ratio |
+| GET | `/api/analytics/drawdown-analysis` | `days`, `limit` | Max drawdown analysis |
+| GET | `/api/analytics/altcoin-season` | - | Altcoin season index |
+| GET | `/api/analytics/market-breadth` | - | Market breadth indicators |
+| GET | `/api/analytics/heat-map` | `limit` | Performance heat map by timeframe |
+| GET | `/api/analytics/correlation` | `days`, `ids` | Cross-asset correlation matrix |
+| GET | `/api/analytics/volatility` | `days`, `limit` | Historical volatility rankings |
+| GET | `/api/analytics/l2` | `limit`, `sort` | Layer 2 comparison data |
+| GET | `/api/analytics/revenue` | `limit`, `period` | Protocol revenue rankings |
+| GET | `/api/analytics/tt/projects` | - | - |
+| GET | `/api/analytics/tt/project/:id` | - | - |
+| GET | `/api/analytics/tt/fees` | `limit` | - |
+| GET | `/api/analytics/tt/active-users` | `limit` | - |
+| GET | `/api/analytics/tt/market/:metric` | `days` | - |
+
+### dex
+
+| Method | Path | Query parameters | Description |
+|---|---|---|---|
+| GET | `/api/dex/networks` | - | Supported DEX networks |
+| GET | `/api/dex/trending-pools` | - | Trending DEX pools across all chains |
+| GET | `/api/dex/trending-pools/:network` | - | Trending pools on a specific network |
+| GET | `/api/dex/new-pools` | - | Newly created pools |
+| GET | `/api/dex/new-pools/:network` | - | New pools on a specific network |
+| GET | `/api/dex/top-pools/:network` | - | Top pools by volume on a network |
+| GET | `/api/dex/pool/:network/:address` | `limit` | Pool OHLCV candle data |
+| GET | `/api/dex/token/:network/:address` | - | Token info + pools |
+| GET | `/api/dex/pool-search` | - | Search pools |
+
+### security
+
+| Method | Path | Query parameters | Description |
+|---|---|---|---|
+| GET | `/api/security/token/:chainId/:address` | - | Token security audit |
+| GET | `/api/security/address/:chainId/:address` | - | Address risk check |
+| GET | `/api/security/nft/:chainId/:address` | - | NFT contract security |
+| GET | `/api/security/dapp` | - | dApp phishing check |
+| GET | `/api/security/chains` | - | Supported chains |
+| GET | `/api/security/approval/:chainId/:address` | - | - |
+
+### l2
+
+| Method | Path | Query parameters | Description |
+|---|---|---|---|
+| GET | `/api/l2/summary` | - | All L2 projects with TVL |
+| GET | `/api/l2/tvl` | `limit` | TVL breakdown (canonical, external, native) |
+| GET | `/api/l2/activity` | `limit` | Transaction activity / TPS across L2s |
+
+### gas
+
+| Method | Path | Query parameters | Description |
+|---|---|---|---|
+| GET | `/api/gas` | - | All-chain gas overview |
+| GET | `/api/gas/:chain` | `source` | Gas for a specific chain |
+| GET | `/api/gas/eth/supply` | - | - |
+| GET | `/api/gas/eth/price` | - | - |
+| GET | `/api/gas/eth/token/:address/holders` | - | - |
+
+### research
+
+| Method | Path | Query parameters | Description |
+|---|---|---|---|
+| GET | `/api/research/assets` | `limit`, `page` | Asset rankings with metrics |
+| GET | `/api/research/asset/:slug` | - | Deep asset profile & metrics |
+| GET | `/api/research/asset/:slug/markets` | - | Exchange/pair data for asset |
+| GET | `/api/research/signals/:symbol` | - | Trading signals (IntoTheBlock) |
+| GET | `/api/research/social/:coinId` | - | Social metrics (Twitter, Reddit, GitHub) |
+| GET | `/api/research/compare` | `slugs` | Compare multiple assets (?slugs=bitcoin,ethereum) |
+| GET | `/api/research/top-volume` | `limit` | Top coins by 24h volume |
+| GET | `/api/research/news` | `categories` | CryptoCompare news feed |
+| GET | `/api/research/exchanges/:symbol` | `limit` | - |
+| GET | `/api/research/price` | `fsyms`, `tsyms` | - |
+| GET | `/api/research/price-full` | `fsyms`, `tsyms` | - |
+| GET | `/api/research/histoday/:symbol` | `limit`, `vs` | - |
+| GET | `/api/research/histohour/:symbol` | `limit`, `vs` | - |
+| GET | `/api/research/top-mcap` | `limit`, `vs` | - |
+| GET | `/api/research/news/categories` | - | - |
+| GET | `/api/research/blockchains` | - | - |
+| GET | `/api/research/search` | `q` | - |
+| GET | `/api/research/asset/:slug/market` | - | - |
+
+### aggregate
+
+| Method | Path | Query parameters | Description |
+|---|---|---|---|
+| GET | `/api/aggregate/prices/:ids` | - | Price from 3+ sources |
+| GET | `/api/aggregate/global` | - | Global stats cross-checked |
+| GET | `/api/aggregate/tickers` | `limit` | CoinPaprika tickers |
+| GET | `/api/aggregate/assets` | `limit` | CoinCap assets |
+| GET | `/api/aggregate/history/:id` | `interval` | CoinCap price history |
+| GET | `/api/aggregate/top-movers` | `limit` | Biggest 24h gainers/losers |
+| GET | `/api/aggregate/market-overview` | - | Full market dashboard |
+
+### agents
+
+| Method | Path | Query parameters | Description |
+|---|---|---|---|
+| GET | `/api/agents` | - | List all available agents |
+| GET | `/api/agents/categories` | - | List agent categories |
+| GET | `/api/agents/search` | `q` | Search agents |
+| GET | `/api/agents/discover` | `limit`, `q` | - |
+| GET | `/api/agents/:id` | - | Agent detail & metadata |
+| POST | `/api/agents/:id/run` | - | Execute an agent task (AI + live data) |
+| POST | `/api/agents/multi` | - | Ask multiple agents at once |
+| GET | `/api/agents/orchestrate/templates` | - | - |
+| POST | `/api/agents/orchestrate` | - | - |
+
+### perps
+
+| Method | Path | Query parameters | Description |
+|---|---|---|---|
+| GET | `/api/perps/overview` | - | Multi-exchange perp overview |
+| GET | `/api/perps/funding` | - | Cross-exchange funding rates |
+| GET | `/api/perps/funding/:symbol` | - | Funding rate for one asset across exchanges |
+| GET | `/api/perps/oi` | - | Open interest overview |
+| GET | `/api/perps/oi/:symbol` | - | OI for one asset across exchanges |
+| GET | `/api/perps/markets` | - | All perp markets (Hyperliquid) |
+| GET | `/api/perps/markets/dydx` | - | dYdX markets |
+| GET | `/api/perps/markets/bybit` | - | Bybit linear markets |
+| GET | `/api/perps/markets/okx` | - | OKX swap markets |
+| GET | `/api/perps/orderbook/:exchange/:symbol` | - | Orderbook |
+| GET | `/api/perps/trades/:exchange/:symbol` | - | Recent trades |
+| GET | `/api/perps/klines/:exchange/:symbol` | `interval`, `limit` | Klines |
+| GET | `/api/perps/options/:currency` | - | - |
+| GET | `/api/perps/volatility/:currency` | - | - |
+| GET | `/api/perps/dydx/sparklines` | `period` | dYdX sparklines |
+| GET | `/api/perps/hl/user/:address` | - | - |
+| GET | `/api/perps/hl/mids` | - | - |
+| GET | `/api/perps/hl/stats` | - | - |
+| GET | `/api/perps/deribit/currencies` | - | - |
+
+### governance
+
+| Method | Path | Query parameters | Description |
+|---|---|---|---|
+| GET | `/api/governance/proposals/:space` | `limit`, `offset`, `state` | Proposals for a DAO space |
+| GET | `/api/governance/active` | - | Active proposals across major DAOs |
+| GET | `/api/governance/spaces` | `limit`, `offset` | Popular DAO spaces |
+| GET | `/api/governance/space/:id` | - | Space detail |
+| GET | `/api/governance/votes/:proposalId` | `limit` | Votes on a proposal |
+| GET | `/api/governance/search` | `q` | Search spaces |
+| GET | `/api/governance/top-spaces` | `limit` | - |
+
+### macro
+
+| Method | Path | Query parameters | Description |
+|---|---|---|---|
+| GET | `/api/macro/overview` | - | All macro data at once |
+| GET | `/api/macro/indices` | - | Stock market indices |
+| GET | `/api/macro/commodities` | - | Gold, silver, oil, natgas |
+| GET | `/api/macro/bonds` | - | Treasury yields |
+| GET | `/api/macro/vix` | - | Volatility index |
+| GET | `/api/macro/dxy` | - | US Dollar index |
+| GET | `/api/macro/crypto` | - | BTC, ETH, SOL, BNB benchmarks |
+| GET | `/api/macro/quote/:symbol` | - | Raw Yahoo Finance quote |
+
+### solana
+
+| Method | Path | Query parameters | Description |
+|---|---|---|---|
+| GET | `/api/solana/overview` | - | Solana ecosystem overview |
+| GET | `/api/solana/tokens` | `limit` | Top Solana tokens by market cap |
+| GET | `/api/solana/token/:mint` | - | Token detail by mint address |
+| GET | `/api/solana/quote` | `amount`, `dexes`, `inputMint`, `input_mint`, `outputMint`, `output_mint`, `slippage`, `slippageBps` | Jupiter swap quote |
+| GET | `/api/solana/routes/:inputMint/:outputMint` | `amount` | Best swap routes |
+| GET | `/api/solana/price/:mint` | `vs` | Token price via Jupiter |
+| GET | `/api/solana/prices` | `ids`, `vs` | Batch token prices |
+| GET | `/api/solana/dex/pools` | `page` | Top Solana DEX pools |
+| GET | `/api/solana/dex/volume` | - | Solana DEX volume stats |
+| GET | `/api/solana/validators` | `include_delinquent`, `limit` | Validator rankings |
+| GET | `/api/solana/tps` | - | Current TPS |
+| GET | `/api/solana/supply` | - | SOL supply breakdown |
+| GET | `/api/solana/staking` | - | Staking statistics |
+| GET | `/api/solana/programs/top` | `limit` | Top Solana programs by usage |
+| GET | `/api/solana/nft/collections` | `limit` | Top Solana NFT collections |
+| GET | `/api/solana/new-tokens` | `limit` | Recently created SPL tokens |
+| GET | `/api/solana/memecoins` | `limit` | Trending memecoins on Solana |
+| GET | `/api/solana/price-vs/:token` | `vs` | - |
+| GET | `/api/solana/tokens/strict` | - | - |
+| GET | `/api/solana/tokens/popular` | - | - |
+| GET | `/api/solana/popular/prices` | - | - |
+| GET | `/api/solana/top-tokens` | - | - |
+| GET | `/api/solana/search` | `q` | - |
+
+### depin
+
+| Method | Path | Query parameters | Description |
+|---|---|---|---|
+| GET | `/api/depin/projects` | - | All DePIN projects |
+| GET | `/api/depin/project/:slug` | - | Single project detail |
+| GET | `/api/depin/categories` | - | Project categories |
+| GET | `/api/depin/metrics` | - | Aggregate DePIN metrics |
+| GET | `/api/depin/category/:category` | - | - |
+
+### exchanges
+
+| Method | Path | Query parameters | Description |
+|---|---|---|---|
+| GET | `/api/exchanges` | - | Exchange rankings by trust score (CoinGecko) |
+| GET | `/api/exchanges/list` | - | Ranked list of exchanges (CoinCap) |
+| GET | `/api/exchanges/rates` | - | Conversion rates |
+| GET | `/api/exchanges/rates/:id` | - | Single rate |
+| GET | `/api/exchanges/bybit/insurance` | `coin` | Bybit insurance fund history |
+| GET | `/api/exchanges/bybit/risk-limit` | `category`, `symbol` | Bybit risk limits for a symbol |
+| GET | `/api/exchanges/deribit/index` | `currency` | Deribit index prices |
+| GET | `/api/exchanges/coincap/candles` | `base`, `exchange`, `interval`, `quote` | CoinCap candles for exchange |
+| GET | `/api/exchanges/okx/spot` | - | - |
+| GET | `/api/exchanges/okx/ticker/:instId` | - | - |
+| GET | `/api/exchanges/okx/instruments` | `type` | - |
+| GET | `/api/exchanges/okx/funding/:instId` | - | - |
+| GET | `/api/exchanges/okx/mark-price` | `instId`, `type` | - |
+| GET | `/api/exchanges/bybit/spot` | - | - |
+| GET | `/api/exchanges/deribit/funding/:instrument` | - | - |
+| GET | `/api/exchanges/:id/markets` | - | Markets on an exchange |
+| GET | `/api/exchanges/:id` | - | Single exchange detail |
+
+### nft
+
+| Method | Path | Query parameters | Description |
+|---|---|---|---|
+| GET | `/api/nft/top` | `chain`, `limit`, `sortBy` | Top NFT collections by volume |
+| GET | `/api/nft/trending` | `chain`, `limit`, `period` | Trending collections |
+| GET | `/api/nft/collection/:id` | `chain` | Single collection stats |
+| GET | `/api/nft/activity/:id` | `chain`, `limit`, `types` | Collection activity feed |
+| GET | `/api/nft/bids/:id` | `chain`, `limit` | Top bids for a collection |
+| GET | `/api/nft/listings/:id` | `chain`, `limit` | Top listings for a collection |
+| GET | `/api/nft/search` | `chain`, `limit`, `q` | Search NFT collections |
+| GET | `/api/nft/user/:address` | `chain`, `limit` | User NFT portfolio |
+| GET | `/api/nft/overview` | - | NFT market overview (DeFi Llama) |
+| GET | `/api/nft/chains/:chain` | - | NFT collections by chain |
+| GET | `/api/nft/chart/:slug` | - | NFT collection floor/volume chart |
+| GET | `/api/nft/marketplaces` | - | NFT marketplace volume rankings |
+| GET | `/api/nft/list` | `page`, `per_page` | CoinGecko NFT list |
+| GET | `/api/nft/detail/:id` | - | CoinGecko NFT detail |
+| GET | `/api/nft/market-chart/:id` | `days` | CoinGecko NFT market chart |
+| GET | `/api/nft/trending-cg` | - | CoinGecko trending NFTs |
+| GET | `/api/nft/stats/:id` | `chain` | - |
+
+### whales
+
+| Method | Path | Query parameters | Description |
+|---|---|---|---|
+| GET | `/api/whales/transactions` | `chain`, `limit`, `min_usd`, `type` | Recent whale transactions (>$100K) |
+| GET | `/api/whales/transactions/:symbol` | `limit`, `min_usd` | Whale txs for specific token |
+| GET | `/api/whales/alerts` | `limit`, `severity`, `type` | Generated whale alerts |
+| GET | `/api/whales/smart-money` | `limit` | Smart money movement tracker |
+| GET | `/api/whales/smart-money/:token` | `limit` | Smart money trades for token |
+| GET | `/api/whales/exchange-flows` | - | Exchange deposit/withdrawal flows |
+| GET | `/api/whales/exchange-flows/:symbol` | - | Token exchange flows |
+| GET | `/api/whales/wallets/top/:chain` | - | Top wallets by holdings |
+| GET | `/api/whales/wallets/:address/track` | - | Track a wallet (add to watchlist) |
+| GET | `/api/whales/wallets/:address` | - | Wallet profile & activity |
+| GET | `/api/whales/accumulation/:symbol` | - | Accumulation/distribution signal |
+| GET | `/api/whales/dormant` | - | Recently active dormant wallets |
+| GET | `/api/whales/btc/latest` | `limit` | Recent large BTC transactions |
+| GET | `/api/whales/btc/mempool` | - | BTC mempool data |
+| GET | `/api/whales/stats/bitcoin` | - | - |
+| GET | `/api/whales/stats/ethereum` | - | - |
+| GET | `/api/whales/stats/:chain` | - | Blockchair chain stats |
+| GET | `/api/whales/address/:chain/:address` | - | Address balance lookup |
+| GET | `/api/whales/eth/richlist` | - | Top ETH holders |
+| GET | `/api/whales/eth/holders/:address` | `offset`, `page` | Token top holders |
+| GET | `/api/whales/eth/transfers/:address` | `startblock` | Recent large ETH transfers |
+| GET | `/api/whales/charts/price` | `timespan` | - |
+| GET | `/api/whales/charts/hashrate` | `timespan` | - |
+| GET | `/api/whales/charts/difficulty` | `timespan` | - |
+| GET | `/api/whales/charts/transactions` | `timespan` | - |
+| GET | `/api/whales/charts/:name` | `rollingAverage`, `timespan` | Blockchain.info chart data |
+| GET | `/api/whales/overview` | - | Aggregate whale overview |
+
+### gmgn
+
+| Method | Path | Query parameters | Description |
+|---|---|---|---|
+| GET | `/api/gmgn/wallets` | `category`, `chain`, `limit`, `sort` | Wallet leaderboard (sorted, filtered) |
+| GET | `/api/gmgn/trades` | `chain`, `limit` | Simulated trade events from holdings data |
+| GET | `/api/gmgn/categories` | - | Category summary with PnL + winrates |
+
+### staking
+
+| Method | Path | Query parameters | Description |
+|---|---|---|---|
+| GET | `/api/staking/overview` | - | Comprehensive staking dashboard |
+| GET | `/api/staking/yields` | `chain`, `limit`, `minTvl` | Staking yields across networks |
+| GET | `/api/staking/yield/:token` | - | Staking yield for specific token |
+| GET | `/api/staking/validators/:chain` | - | Validator set for a chain |
+| GET | `/api/staking/calculator` | - | Staking rewards calculator |
+| GET | `/api/staking/liquid-staking` | `chain`, `limit` | Liquid staking protocol comparison |
+| GET | `/api/staking/restaking` | - | Restaking (EigenLayer) metrics |
+| GET | `/api/staking/history/:token` | - | Historical staking rate |
+| GET | `/api/staking/eth/validators` | - | ETH validator queue |
+| GET | `/api/staking/eth/epoch` | - | Latest epoch info |
+| GET | `/api/staking/eth/network` | - | ETH 2.0 network stats |
+| GET | `/api/staking/eth/validator/:id` | - | Validator detail |
+| GET | `/api/staking/eth/attestations/:id` | - | Validator attestation performance |
+| GET | `/api/staking/eth/rated` | `window` | Rated.network validator overview |
+| GET | `/api/staking/eth/operators` | `size`, `window` | Top staking operators |
+| GET | `/api/staking/eth/metrics` | - | Network-level staking metrics |
+| GET | `/api/staking/liquid` | - | Liquid staking protocols (legacy) |
+| GET | `/api/staking/protocols` | - | Raw liquid staking protocols (legacy) |
+
+### calendar
+
+| Method | Path | Query parameters | Description |
+|---|---|---|---|
+| GET | `/api/calendar/events` | - | Upcoming hot crypto events |
+| GET | `/api/calendar/coin/:symbol` | - | Events for a specific coin |
+| GET | `/api/calendar/categories` | - | Event categories |
+| GET | `/api/calendar/category/:id` | - | Events by category |
+| GET | `/api/calendar/coins` | - | Coins with upcoming events |
+| GET | `/api/calendar/paprika/:coinId` | - | CoinPaprika events for a coin |
+| GET | `/api/calendar/aggregate` | - | Aggregated events from all sources |
+
+### oracles
+
+| Method | Path | Query parameters | Description |
+|---|---|---|---|
+| GET | `/api/oracles/chainlink/feeds` | - | Chainlink mainnet price feeds |
+| GET | `/api/oracles/chainlink/all` | - | All Chainlink feed directories |
+| GET | `/api/oracles/dia/quote/:symbol` | - | DIA oracle price quote |
+| GET | `/api/oracles/dia/assets` | - | DIA asset list |
+| GET | `/api/oracles/dia/supply/:symbol` | - | DIA circulating supply |
+| GET | `/api/oracles/pyth/feeds` | - | Pyth Network feed IDs |
+| POST | `/api/oracles/pyth/prices` | - | Pyth latest prices (POST ids[]) |
+
+### unlocks
+
+| Method | Path | Query parameters | Description |
+|---|---|---|---|
+| GET | `/api/unlocks/upcoming` | `days` | Upcoming token unlocks (?days=30) |
+| GET | `/api/unlocks/token/:symbol` | - | Unlock schedule for token |
+| GET | `/api/unlocks/calendar` | `days` | Calendar view of unlocks |
+| GET | `/api/unlocks/large` | `days`, `threshold` | Large unlocks (>$10M) |
+| GET | `/api/unlocks/impact/:symbol` | - | Unlock price impact analysis |
+| GET | `/api/unlocks/cliff` | `days` | Upcoming cliff unlocks |
+| GET | `/api/unlocks/vesting/:symbol` | - | Full vesting schedule |
+| GET | `/api/unlocks/protocols` | - | All protocols with emission data |
+| GET | `/api/unlocks/protocol/:name` | - | Emission schedule for a protocol |
+| GET | `/api/unlocks/supply/:name` | - | Protocol supply breakdown |
+| GET | `/api/unlocks/tracked` | - | Tracked major protocol emissions |
+
+### etf
+
+| Method | Path | Query parameters | Description |
+|---|---|---|---|
+| GET | `/api/etf/btc` | - | BTC spot ETF quotes (all issuers) |
+| GET | `/api/etf/eth` | - | ETH spot ETF quotes (all issuers) |
+| GET | `/api/etf/overview` | - | Combined BTC + ETH ETF dashboard |
+| GET | `/api/etf/chart/:ticker` | `interval`, `range` | Historical ETF price chart |
+| GET | `/api/etf/premiums` | - | ETF premium/discount estimates |
+| GET | `/api/etf/flows/btc` | - | BTC ETF flow data (CoinGlass) |
+| GET | `/api/etf/flows/eth` | - | ETH ETF flow data (CoinGlass) |
+| GET | `/api/etf/tickers` | - | All tracked ETF tickers |
+
+### portfolio
+
+| Method | Path | Query parameters | Description |
+|---|---|---|---|
+| POST | `/api/portfolio/calculate` | - | Full PnL portfolio calculation |
+| POST | `/api/portfolio/analyze` | - | Deep portfolio analysis |
+| POST | `/api/portfolio/optimize` | - | Portfolio optimization suggestions |
+| POST | `/api/portfolio/risk` | - | Portfolio risk assessment (VaR, Sharpe, etc.) |
+| POST | `/api/portfolio/correlation` | - | Correlation matrix for assets |
+| POST | `/api/portfolio/backtest` | - | Historical portfolio backtest |
+| GET | `/api/portfolio/wallet/:address` | - | Auto-detect portfolio from wallet |
+| POST | `/api/portfolio/value` | - | Portfolio valuation (post holdings) |
+| GET | `/api/portfolio/volatility/:id` | `days`, `vs` | Volatility & risk metrics for a coin |
+| POST | `/api/portfolio/diversification` | - | Diversification score for a portfolio |
+
+### social
+
+| Method | Path | Query parameters | Description |
+|---|---|---|---|
+| GET | `/api/social/stats/:symbol` | - | Aggregated social stats for a coin |
+| GET | `/api/social/trending` | `limit` | Trending coins on social media |
+| GET | `/api/social/volume/:symbol` | `days` | Social volume (mention count) over time |
+| GET | `/api/social/sentiment/:symbol` | - | Social sentiment analysis |
+| GET | `/api/social/influencers/:symbol` | `limit` | Top social influencers for a coin |
+| GET | `/api/social/reddit/:symbol` | - | Reddit activity metrics |
+| GET | `/api/social/github/:symbol` | - | GitHub development activity |
+| GET | `/api/social/correlation` | `days`, `symbol` | Social vs price correlation analysis |
+| GET | `/api/social/profile/:id` | - | Social profile for a coin |
+| GET | `/api/social/profiles` | `ids` | Batch social profiles (?ids=bitcoin,ethereum) |
+| GET | `/api/social/fear-greed` | `days` | Fear & Greed Index |
+| GET | `/api/social/fear-greed/history` | `limit` | Fear & Greed history |
+| GET | `/api/social/lunar/top` | `limit`, `sort` | Top coins by social volume |
+| GET | `/api/social/lunar/feed/:symbol` | `limit` | LunarCrush social feed |
+| GET | `/api/social/lunar/:symbol` | - | LunarCrush metrics for a coin |
+| GET | `/api/social/cc/history/:coinId` | `limit` | CryptoCompare social history |
+| GET | `/api/social/cc/:coinId` | - | CryptoCompare social stats |
+| GET | `/api/social/dashboard` | - | Aggregate social dashboard |
+
+### news-aggregator
+
+| Method | Path | Query parameters | Description |
+|---|---|---|---|
+| GET | `/api/news-feed/latest` | - | Latest aggregated news |
+| GET | `/api/news-feed/search` | - | Search news articles |
+| GET | `/api/news-feed/breaking` | - | Breaking news |
+| GET | `/api/news-feed/trending` | - | Trending topics & articles |
+| GET | `/api/news-feed/category/:cat` | - | News by category |
+| GET | `/api/news-feed/homepage` | - | Homepage bundle (latest + breaking + trending) |
+| GET | `/api/news-feed/sources` | - | Available news sources |
+| GET | `/api/news-feed/categories` | - | Available categories |
+
+### anomaly
+
+| Method | Path | Query parameters | Description |
+|---|---|---|---|
+| GET | `/api/anomalies` | `asset`, `limit`, `severity`, `type` | Recent anomaly events with filtering |
+| GET | `/api/anomalies/stats` | - | Detection engine statistics |
+| GET | `/api/anomalies/types` | - | - |
+| GET | `/api/anomalies/config` | - | - |
+| GET | `/api/anomalies/stream` | - | Server-Sent Events for real-time anomalies |
+
+### search
+
+| Method | Path | Query parameters | Description |
+|---|---|---|---|
+| GET | `/api/search/smart` | `chain`, `limit`, `minRelevance`, `q`, `timeRange`, `types` | Unified semantic search across all data |
+| GET | `/api/search/nlq` | `q` | Natural language query with AI-generated answer |
+| GET | `/api/search/suggest` | `q` | Fast autocomplete suggestions |
+
+### export
+
+| Method | Path | Query parameters | Description |
+|---|---|---|---|
+| POST | `/api/admin/export` | - | Trigger a full export |
+| GET | `/api/admin/export/status` | - | Get status of current / recent exports |
+| GET | `/api/admin/export/tables` | - | List all exportable BigQuery tables |
+| GET | `/api/admin/export/manifest/:id` | - | Fetch a specific manifest by export ID |
+
+### crypto-vision
+
+| Method | Path | Query parameters | Description |
+|---|---|---|---|
+| GET | `/api/crypto-vision/leaderboard/:groupId` | `timeframe`, `type` | Group leaderboard |
+| GET | `/api/crypto-vision/profile/:username` | - | Caller profile |
+| GET | `/api/crypto-vision/trending` | `limit`, `timeframe` | Trending tokens |
+| GET | `/api/crypto-vision/group/:groupId/stats` | `timeframe` | Group statistics |
+| GET | `/api/crypto-vision/calls/:groupId` | `limit`, `type` | Group calls feed |
+| GET | `/api/crypto-vision/caller/:userId/calls` | `groupId`, `limit` | Caller's calls |
+| GET | `/api/crypto-vision/health` | - | Bot health check |
+
+### keys
+
+| Method | Path | Query parameters | Description |
+|---|---|---|---|
+| POST | `/api/keys` | - | Generate a new API key (admin-only) |
+| GET | `/api/keys/usage` | - | Check usage stats for the current key |
+
