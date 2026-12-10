@@ -899,7 +899,7 @@ npm start
 | `COINGECKO_BASE_URL`       | No       | `https://api.coingecko.com/api/v3` | API base URL                       |
 | `DEFILLAMA_BASE_URL`       | No       | `https://api.llama.fi`             | DeFiLlama API URL                  |
 | **Authentication**         |          |                                    |                                    |
-| `AUTH_SECRET`              | Yes*     | -                                  | NextAuth secret (for OAuth)        |
+| `AUTH_SECRET`              | Yes*     | -                                  | Session signing secret, 32+ chars  |
 | `GOOGLE_CLIENT_ID`         | No       | -                                  | Google OAuth client ID             |
 | `GOOGLE_CLIENT_SECRET`     | No       | -                                  | Google OAuth client secret         |
 | `GITHUB_CLIENT_ID`         | No       | -                                  | GitHub OAuth client ID             |
@@ -926,7 +926,7 @@ npm start
 | `X402_PRIVATE_KEY`         | No       | -                                  | Wallet private key for x402        |
 | `X402_FACILITATOR_URL`     | No       | `https://x402.org/facilitator`     | x402 facilitator URL               |
 
-*Required only if using authentication features.
+*Required only if using authentication features. Generate with `openssl rand -base64 48`; when unset a random per-process key is used and sessions end on restart.
 
 Create `.env.local` for local development:
 

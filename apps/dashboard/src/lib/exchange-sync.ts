@@ -20,6 +20,7 @@
  */
 
 import crypto from 'crypto';
+import { resolveExchangeKey } from './exchange-key';
 
 // =============================================================================
 // TYPES
@@ -98,8 +99,7 @@ export interface SyncResult {
 // CONFIGURATION
 // =============================================================================
 
-const ENCRYPTION_KEY = process.env.EXCHANGE_ENCRYPTION_KEY || 
-  crypto.createHash('sha256').update('default-key-change-in-production').digest();
+const ENCRYPTION_KEY = resolveExchangeKey(process.env);
 
 // Check if encryption is properly configured
 export function isExchangeEncryptionConfigured(): boolean {
@@ -159,7 +159,7 @@ const portfolioCache = new Map<string, ExchangePortfolio>();
 // =============================================================================
 
 function encrypt(text: string): { encrypted: string; iv: string } {
-  const iv = crypto.randomBytes(16);
+  const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv('aes-256-gcm', ENCRYPTION_KEY, iv);
   let encrypted = cipher.update(text, 'utf8', 'hex');
   encrypted += cipher.final('hex');

@@ -14,6 +14,8 @@
 import { SignJWT, jwtVerify, type JWTPayload } from 'jose';
 import { cookies } from 'next/headers';
 import { cache } from 'react';
+import { resolveAuthSecret } from './auth-secret';
+import { randomHex } from './secure-random';
 
 // =============================================================================
 // TYPES
@@ -76,9 +78,7 @@ export interface MagicLinkToken {
 // CONFIGURATION
 // =============================================================================
 
-const JWT_SECRET = new TextEncoder().encode(
-  process.env.AUTH_SECRET || process.env.JWT_SECRET || 'your-secret-key-min-32-chars-long!'
-);
+const JWT_SECRET = resolveAuthSecret(process.env);
 const SESSION_DURATION = 30 * 24 * 60 * 60 * 1000; // 30 days
 const MAGIC_LINK_DURATION = 15 * 60 * 1000; // 15 minutes
 
@@ -137,7 +137,7 @@ const usersByProviderId = new Map<string, string>(); // provider:id -> userId
 
 function generateId(prefix: string = ''): string {
   const timestamp = Date.now().toString(36);
-  const random = Math.random().toString(36).substring(2, 15);
+  const random = randomHex(10);
   return prefix ? `${prefix}_${timestamp}${random}` : `${timestamp}${random}`;
 }
 
@@ -175,7 +175,7 @@ export async function createSessionToken(session: Session): Promise<string> {
 
 export async function verifySessionToken(token: string): Promise<{ sessionId: string; userId: string } | null> {
   try {
-    const { payload } = await jwtVerify(token, JWT_SECRET);
+    const { payload } = await jwtVerify(token, JWT_SECRET, { algorithms: ['HS256'] });
     return {
       sessionId: payload.sessionId as string,
       userId: payload.userId as string,

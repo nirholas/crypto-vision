@@ -6,11 +6,13 @@
 
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
+import { randomBytes } from 'node:crypto';
 import Logger from '@/utils/logger.js';
+import { resolveJwtSecret } from './jwt-secret.js';
 import type { MCPHostingUser } from './types.js';
 
 // JWT configuration
-const JWT_SECRET = process.env.JWT_SECRET || 'agenti-mcp-hosting-secret-change-in-production';
+const JWT_SECRET = resolveJwtSecret(process.env, Logger);
 const JWT_EXPIRES_IN = '7d';
 const BCRYPT_ROUNDS = 12;
 
@@ -60,7 +62,7 @@ export interface SignInResult {
  * Generate a unique user ID
  */
 function generateUserId(): string {
-  return `user_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+  return `user_${Date.now()}_${randomBytes(6).toString('hex')}`;
 }
 
 /**
@@ -68,7 +70,7 @@ function generateUserId(): string {
  */
 function generateUsername(email: string): string {
   const base = (email.split('@')[0] || 'user').toLowerCase().replace(/[^a-z0-9]/g, '');
-  const suffix = Math.random().toString(36).substr(2, 4);
+  const suffix = randomBytes(2).toString('hex');
   return `${base}${suffix}`;
 }
 
@@ -169,7 +171,7 @@ export async function signIn(
  */
 export function verifyToken(token: string): AuthTokenPayload {
   try {
-    const payload = jwt.verify(token, JWT_SECRET) as AuthTokenPayload;
+    const payload = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] }) as AuthTokenPayload;
     return payload;
   } catch (error) {
     if (error instanceof jwt.TokenExpiredError) {
@@ -277,7 +279,7 @@ function generateToken(user: StoredUser): string {
       tier: user.tier,
     },
     JWT_SECRET,
-    { expiresIn: JWT_EXPIRES_IN }
+    { algorithm: 'HS256', expiresIn: JWT_EXPIRES_IN }
   );
 }
 
