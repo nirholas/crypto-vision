@@ -1,20 +1,23 @@
 # crypto-vision
 
-> The most comprehensive cryptocurrency API. Real-time prices, OHLCV, order books & market cap for 10,000+ tokens across 500+ exchanges. DeFi TVL, yields & protocol metrics. On-chain analytics & whale alerts. Crypto news & AI sentiment. Historical data. REST, WebSocket & GraphQL endpoints. Python, TypeScript, Go, React, PHP SDKs.
+> Crypto Vision is a self-hosted crypto intelligence REST API, written in TypeScript on Hono, that aggregates market, DeFi, derivatives, on-chain, news, governance and macro data from public upstream APIs behind one cached, rate-limited HTTP interface with a WebSocket feed and an optional AI agent layer. Proprietary software (all rights reserved), not open source.
 
-crypto-vision is an open-source repository by nirholas, part of the three.ws ecosystem.
+The repository is a monorepo: the Hono API in `src/`, 43 JSON agent definitions in `agents/`, seven packages in `packages/`, three apps in `apps/`, and Terraform and Kubernetes manifests in `infra/`. The LICENSE is "All rights reserved". https://cryptocurrency.cv is a different project (Free Crypto News, vendored here as `apps/news`), not a deployment of this API.
 
 ## Docs
 
 - [README](https://github.com/nirholas/crypto-vision/blob/HEAD/README.md): install, usage and reference
-- [Table of Contents](https://github.com/nirholas/crypto-vision/blob/HEAD/README.md#table-of-contents)
-- [Overview](https://github.com/nirholas/crypto-vision/blob/HEAD/README.md#overview)
-- [Quick Start](https://github.com/nirholas/crypto-vision/blob/HEAD/README.md#quick-start)
+- [Quick Start](https://github.com/nirholas/crypto-vision/blob/HEAD/README.md#quick-start): Node.js and Docker setup
+- [FAQ](https://github.com/nirholas/crypto-vision/blob/HEAD/README.md#faq): key requirements, license, MCP server, Claude Code plugin
 - [Environment Variables](https://github.com/nirholas/crypto-vision/blob/HEAD/README.md#environment-variables)
-- [Architecture](https://github.com/nirholas/crypto-vision/blob/HEAD/README.md#architecture)
-- [API Reference](https://github.com/nirholas/crypto-vision/blob/HEAD/README.md#api-reference)
+- [API Reference](https://github.com/nirholas/crypto-vision/blob/HEAD/README.md#api-reference): conventions, auth, rate limits and route domains
+- [Full route index](https://github.com/nirholas/crypto-vision/blob/HEAD/docs/API_REFERENCE.md): every method and path generated from `src/routes`
+- [Authentication](https://github.com/nirholas/crypto-vision/blob/HEAD/docs/API_AUTHENTICATION.md): API key tiers and rate limits
+- [WebSocket feeds](https://github.com/nirholas/crypto-vision/blob/HEAD/docs/WEBSOCKET.md)
 - [Data Sources](https://github.com/nirholas/crypto-vision/blob/HEAD/README.md#data-sources)
-- [Packages](https://github.com/nirholas/crypto-vision/blob/HEAD/README.md#packages)
+- [Packages](https://github.com/nirholas/crypto-vision/blob/HEAD/docs/PACKAGES.md)
+- [AI Agents](https://github.com/nirholas/crypto-vision/blob/HEAD/README.md#ai-agents)
+- [OpenAPI description](https://github.com/nirholas/crypto-vision/blob/HEAD/openapi.yaml): a subset of the routes
 - [AGENTS.md](https://github.com/nirholas/crypto-vision/blob/HEAD/AGENTS.md): guidance for coding agents
 - [Full text for LLMs](https://github.com/nirholas/crypto-vision/blob/HEAD/llms-full.txt): the README inlined
 
@@ -23,6 +26,6 @@ crypto-vision is an open-source repository by nirholas, part of the three.ws eco
 - [Source](https://github.com/nirholas/crypto-vision)
 - [Issues](https://github.com/nirholas/crypto-vision/issues)
 - [Discussions](https://github.com/nirholas/crypto-vision/discussions)
-- [Homepage](https://cryptocurrency.cv)
+- [Project page](https://nirholas.github.io/crypto-vision/)
 - [three.ws](https://three.ws): the platform this is part of
 - [All repositories by nirholas](https://github.com/nirholas/nirholas#readme)

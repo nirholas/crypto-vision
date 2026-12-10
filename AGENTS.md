@@ -4,12 +4,12 @@ Operating notes for AI coding agents (Claude Code, Codex, Cursor, Copilot and ot
 
 ## What this repository is
 
-The most comprehensive cryptocurrency API. Real-time prices, OHLCV, order books & market cap for 10,000+ tokens across 500+ exchanges. DeFi TVL, yields & protocol metrics. On-chain analytics & whale alerts. Crypto news & AI sentiment. Historical data. REST, WebSocket & GraphQL endpoints. Python, TypeScript, Go, React, PHP SDKs.
+A self-hosted crypto intelligence REST API in TypeScript on Hono. It aggregates market, DeFi, derivatives, on-chain, news, governance and macro data from public upstream APIs behind one cached, rate-limited interface, with WebSocket feeds and an optional AI agent layer. Routes live in `src/routes/*.ts` and are mounted in `src/index.ts`; upstream clients live in `src/sources/`.
 
-- Homepage: https://cryptocurrency.cv
+- Project page: https://nirholas.github.io/crypto-vision/ (https://cryptocurrency.cv is a different project)
 - Source: https://github.com/nirholas/crypto-vision
 - Primary language: TypeScript
-- License: Other (see the LICENSE file)
+- License: proprietary, all rights reserved (see the LICENSE file). It is not open source.
 
 ## Repository layout
 
