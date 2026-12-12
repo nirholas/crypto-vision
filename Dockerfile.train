@@ -22,7 +22,7 @@
 # Copyright 2024-2026 nirholas. All rights reserved.
 
 # ─── Stage 1: Build dependencies ─────────────────────────────
-FROM nvidia/cuda:12.4.0-devel-ubuntu22.04 AS builder
+FROM nvidia/cuda:13.5.1-devel-ubuntu22.04 AS builder
 
 ENV DEBIAN_FRONTEND=noninteractive
 ENV PIP_NO_CACHE_DIR=1
@@ -84,7 +84,7 @@ RUN pip install "vllm>=0.5.0"
 RUN pip install aiohttp
 
 # ─── Stage 2: Runtime image ──────────────────────────────────
-FROM nvidia/cuda:12.4.0-runtime-ubuntu22.04
+FROM nvidia/cuda:13.5.1-runtime-ubuntu22.04
 
 ENV DEBIAN_FRONTEND=noninteractive
 ENV PYTHONUNBUFFERED=1
