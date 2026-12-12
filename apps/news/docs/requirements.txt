@@ -4,7 +4,7 @@ mkdocs-material>=9.5.0
 
 # Plugins
 mkdocs-minify-plugin>=0.8.0
-mkdocs-git-revision-date-localized-plugin>=1.2.0
+mkdocs-git-revision-date-localized-plugin>=1.8.0
 mkdocs-glightbox>=0.4.0
 
 # Image processing (optional, for social cards)
