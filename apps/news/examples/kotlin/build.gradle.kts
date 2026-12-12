@@ -1,5 +1,5 @@
 plugins {
-    kotlin("jvm") version "1.9.22"
+    kotlin("jvm") version "2.5.0"
     kotlin("plugin.serialization") version "1.9.22"
     application
 }
