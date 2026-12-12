@@ -87,7 +87,7 @@ services:
   # Lightweight cron — replaces Cloud Scheduler for non-GCP deploys.
   # Uses curl to hit API endpoints on a schedule.
   scheduler:
-    image: alpine:3.19
+    image: alpine:3.25
     depends_on:
       api:
         condition: service_healthy
