@@ -4,7 +4,7 @@
 # ============================================
 
 # Single stage build - simpler and faster
-FROM node:24-alpine
+FROM node:26-alpine
 
 WORKDIR /app
 
