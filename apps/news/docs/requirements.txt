@@ -1,6 +1,6 @@
 # MkDocs with Material Theme
 mkdocs>=1.6.0
-mkdocs-material>=9.5.0
+mkdocs-material>=9.8.2
 
 # Plugins
 mkdocs-minify-plugin>=0.8.0
