@@ -3,13 +3,13 @@
 # binaries for glibc only, so on musl it would have to compile from source.
 # Debian 13 (trixie) rather than 12: its system OpenSSL 3.5 can negotiate the
 # X25519MLKEM768 post-quantum key exchange; bookworm ships OpenSSL 3.0.
-FROM node:22-trixie-slim AS deps
+FROM node:26-trixie-slim AS deps
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci --ignore-scripts
 
 # ─── Stage 2: Build TypeScript ────────────────────────────────
-FROM node:22-trixie-slim AS builder
+FROM node:26-trixie-slim AS builder
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY tsconfig*.json ./
@@ -18,7 +18,7 @@ COPY src/ src/
 RUN npm run build
 
 # ─── Stage 3: Production ─────────────────────────────────────
-FROM node:22-trixie-slim AS runner
+FROM node:26-trixie-slim AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production
