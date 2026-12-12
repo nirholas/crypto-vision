@@ -1,0 +1,144 @@
+# Dependabot version updates
+# https://docs.github.com/code-security/dependabot/working-with-dependabot/dependabot-options-reference
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 10
+    groups:
+      github-actions-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
+  - package-ecosystem: "npm"
+    directories:
+      - "/"
+      - "/apps/dashboard"
+      - "/apps/video"
+      - "/packages/agent-runtime"
+      - "/packages/bnbchain-mcp"
+      - "/packages/mcp-server"
+      - "/x402-facilitator"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 10
+    groups:
+      npm-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
+  - package-ecosystem: "pip"
+    directories:
+      - "/apps/news/docs"
+      - "/apps/news/examples/agents"
+      - "/apps/news/examples/python"
+      - "/packages/bnbchain-mcp"
+      - "/packages/bnbchain-mcp/docs"
+      - "/packages/bnbchain-mcp/examples/integrations/autogpt-plugin"
+      - "/packages/mcp-server/vendors/tradingview"
+      - "/packages/ucai"
+      - "/scripts/training/opensource"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 10
+    groups:
+      pip-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
+  - package-ecosystem: "cargo"
+    directories:
+      - "/apps/news/examples/rust"
+      - "/apps/news/sdk/rust"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 10
+    groups:
+      cargo-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
+  - package-ecosystem: "gomod"
+    directories:
+      - "/apps/dashboard/sdk/go"
+      - "/apps/news/sdk/go"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 10
+    groups:
+      gomod-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
+  - package-ecosystem: "gradle"
+    directory: "/apps/news/examples/kotlin"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 10
+    groups:
+      gradle-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
+  - package-ecosystem: "nuget"
+    directory: "/apps/news/examples/csharp"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 10
+    groups:
+      nuget-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
+  - package-ecosystem: "swift"
+    directory: "/apps/news/examples/swift"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 10
+    groups:
+      swift-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
+  - package-ecosystem: "terraform"
+    directory: "/infra/terraform"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 10
+    groups:
+      terraform-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
+  - package-ecosystem: "docker"
+    directories:
+      - "/"
+      - "/apps/news"
+      - "/packages/agent-runtime"
+      - "/packages/sweep"
+      - "/x402-facilitator"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 10
+    groups:
+      docker-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
+  - package-ecosystem: "docker-compose"
+    directories:
+      - "/"
+      - "/apps/news"
+      - "/packages/agent-runtime"
+      - "/packages/sweep"
+      - "/x402-facilitator"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 10
+    groups:
+      docker-compose-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
