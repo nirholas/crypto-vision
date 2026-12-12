@@ -11,7 +11,7 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.0",
     "@solana/web3.js": "^1.95.0",
-    "bn.js": "^5.2.1",
+    "bn.js": "^5.2.5",
     "zod": "^4.6.6"
   },
   "devDependencies": {
