@@ -8,6 +8,7 @@
 import { useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
 import { categories } from '@/lib/categories';
+import { GpcStatus } from '@/components/GpcStatus';
 
 export default function Footer() {
   const t = useTranslations('footer');
@@ -193,6 +194,7 @@ export default function Footer() {
           <p className="text-center md:text-right text-gray-600 text-sm">
             Data from CoinDesk, The Block, Decrypt & more
           </p>
+          <GpcStatus className="text-gray-600 text-xs" />
         </div>
       </div>
     </footer>

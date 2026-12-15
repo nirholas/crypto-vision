@@ -3,8 +3,7 @@ import type { Metadata, Viewport } from 'next';
 import { notFound } from 'next/navigation';
 import { NextIntlClientProvider } from 'next-intl';
 import { getMessages, setRequestLocale } from 'next-intl/server';
-import { Analytics } from '@vercel/analytics/react';
-import { SpeedInsights } from '@vercel/speed-insights/next';
+import { GpcAnalytics } from '@/components/GpcAnalytics';
 import { PWAProvider } from '@/components/PWAProvider';
 import { InstallPrompt } from '@/components/InstallPrompt';
 import { UpdatePrompt } from '@/components/UpdatePrompt';
@@ -242,8 +241,7 @@ export default async function LocaleLayout({ children, params }: Props) {
           </ThemeProvider>
         </NextIntlClientProvider>
         {/* Vercel Analytics - privacy-friendly, no-cookie tracking */}
-        <Analytics />
-        <SpeedInsights />
+        <GpcAnalytics />
       </body>
     </html>
   );
