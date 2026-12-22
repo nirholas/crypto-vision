@@ -11,7 +11,7 @@
 # torch==2.14.0 (pinned by vllm)
 
 # HuggingFace ecosystem
-transformers==5.20.2
+transformers==5.25.0
 datasets==5.1.0
 accelerate==1.15.0
 peft==0.21.2
